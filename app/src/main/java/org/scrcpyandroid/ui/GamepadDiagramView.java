@@ -81,32 +81,31 @@ public class GamepadDiagramView extends View {
     private void init(Context context) {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
 
-        int surfaceVariant = MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorSurfaceVariant, 0xFFE5E9EC);
-        int outline = MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorOutlineVariant, 0xFFB0B8C0);
         int onSurface = MaterialColors.getColor(context,
                 com.google.android.material.R.attr.colorOnSurface, 0xFF1F2429);
-        int onSurfaceVariant = MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF5F6368);
+
+        int bodyFill = ContextCompat.getColor(context, R.color.gamepad_diagram_body_fill);
+        int bodyStroke = ContextCompat.getColor(context, R.color.gamepad_diagram_body_stroke);
+        int controlFill = ContextCompat.getColor(context, R.color.gamepad_diagram_control_fill);
+        int controlStroke = ContextCompat.getColor(context, R.color.gamepad_diagram_control_stroke);
 
         int brand = ContextCompat.getColor(context, R.color.brand);
         int onBrand = ContextCompat.getColor(context, R.color.on_brand);
         int padOn = ContextCompat.getColor(context, R.color.gamepad_pad_on);
 
         bodyFillPaint.setStyle(Paint.Style.FILL);
-        bodyFillPaint.setColor(surfaceVariant);
+        bodyFillPaint.setColor(bodyFill);
 
         bodyStrokePaint.setStyle(Paint.Style.STROKE);
         bodyStrokePaint.setStrokeWidth(2.2f);
-        bodyStrokePaint.setColor(outline);
+        bodyStrokePaint.setColor(bodyStroke);
 
         controlFillPaint.setStyle(Paint.Style.FILL);
-        controlFillPaint.setColor(withAlpha(onSurface, 26));
+        controlFillPaint.setColor(controlFill);
 
         controlStrokePaint.setStyle(Paint.Style.STROKE);
         controlStrokePaint.setStrokeWidth(1.5f);
-        controlStrokePaint.setColor(withAlpha(onSurfaceVariant, 120));
+        controlStrokePaint.setColor(controlStroke);
 
         mappedFillPaint.setStyle(Paint.Style.FILL);
         mappedFillPaint.setColor(withAlpha(padOn, 90));
@@ -118,7 +117,7 @@ public class GamepadDiagramView extends View {
         activeHaloPaint.setStrokeWidth(3f);
         activeHaloPaint.setColor(brand);
 
-        labelPaint.setColor(onSurfaceVariant);
+        labelPaint.setColor(onSurface);
         labelPaint.setTextAlign(Paint.Align.CENTER);
         labelPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
 
