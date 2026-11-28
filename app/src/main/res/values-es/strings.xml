@@ -1,0 +1,148 @@
+<resources>
+    <string name="subtitle">Controla y espeja tu dispositivo Android por cable USB</string>
+    <string name="settings_title">Ajustes</string>
+
+    <string name="step2_title">Conecta el cable</string>
+    <string name="hero_host">HOST</string>
+    <string name="hero_sender">EMISOR</string>
+    <string name="hero_chip_searching">Buscando…</string>
+    <string name="hero_chip_permission">Permiso pendiente</string>
+    <string name="hero_chip_connected">Conectado</string>
+    <string name="hero_title_found">Dispositivo detectado</string>
+    <string name="hero_title_ready">Conexión lista</string>
+    <string name="quick_bitrate_label">Bitrate %1$s</string>
+    <string name="step_idle">Sin cable</string>
+    <string name="step_found">Detectado</string>
+    <string name="step_ready">Listo</string>
+    <string name="summary_title">Resumen de conexión</string>
+    <string name="summary_cable">Cable USB</string>
+    <string name="summary_auth">Permiso USB</string>
+    <string name="summary_gamepads">Mandos</string>
+    <string name="summary_not_detected">No detectado</string>
+    <string name="summary_connected">Conectado</string>
+    <string name="summary_pending">Pendiente</string>
+    <string name="summary_granted">Concedido</string>
+    <string name="usb_searching">Buscando dispositivos con ADB…</string>
+    <string name="usb_not_found">No se detecta ningún dispositivo ADB.\n\nComprueba que el Emisor tenga la depuración USB activada y que el cable sea de datos. Si el Host no lo detecta, prueba un adaptador OTG USB-C.</string>
+    <string name="usb_found_detail">%1$s\nPulsa \"Iniciar espejo\" para autorizar la conexión.</string>
+    <string name="usb_ready_detail">%1$s\nPermiso USB concedido.</string>
+    <string name="button_diagnostics">Diagnóstico USB</string>
+    <string name="button_permission">Dar permiso USB</string>
+
+    <string name="step3_title">Ajustes de transmisión</string>
+    <string name="resolution">Resolución</string>
+    <string name="bitrate">Bitrate</string>
+    <string name="keep_awake">Mantener el Emisor despierto</string>
+    <string name="keep_awake_desc">Evita que la pantalla del Emisor se apague mientras está conectado.</string>
+
+    <string name="app_preferences_title">Preferencias de la app</string>
+    <string name="theme_label">Tema</string>
+    <string name="language_label">Idioma</string>
+    <string-array name="theme_labels">
+        <item>Predeterminado del sistema</item>
+        <item>Claro</item>
+        <item>Oscuro</item>
+    </string-array>
+
+    <string name="start_mirror">Iniciar espejo</string>
+    <string name="usb_unavailable">USB no disponible en este Host.</string>
+    <string name="usb_permission_waiting">Acepta el permiso USB de Android…</string>
+    <string name="mirror_waiting_auth">Esperando autorización…</string>
+    <string name="mirror_connected">Conectado: %1$s</string>
+    <string name="usb_lost_title">USB desconectado</string>
+    <string name="usb_waiting">Esperando a que el Emisor vuelva a conectarse…</string>
+    <string name="usb_lost_help">El Emisor se desconectó. Si ocurre justo al pulsar Iniciar espejo, normalmente es el hub: no puede alimentar al Emisor y al mando a la vez. Usa un hub con alimentación/PD, prueba sin el mando o con un cable directo. También comprueba que hayas aceptado el aviso de depuración USB en el Emisor.</string>
+
+    <string name="diagnostics_title">Diagnóstico USB</string>
+    <string name="diag_app_permission">\nPermiso de esta app: %1$s</string>
+    <string name="diag_no_usb">No hay ningún dispositivo USB conectado.\n\nComprueba el cable y que el Host actúe como anfitrión USB (OTG).</string>
+    <string name="yes">sí</string>
+    <string name="no">no</string>
+    <string name="close">Cerrar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="retry">Reintentar</string>
+
+    <string name="mirror_connecting">Conectando…</string>
+    <string name="mirror_auth">Acepta el aviso \"¿Permitir depuración USB?\" en el Emisor y marca \"Permitir siempre desde este equipo\".</string>
+    <string name="mirror_ready">Espejando</string>
+    <string name="mirror_error">Error</string>
+    <string name="mirror_exit">Salir</string>
+    <string name="mirror_back">Atrás</string>
+    <string name="mirror_home">Inicio</string>
+    <string name="mirror_recents">Apps</string>
+    <string name="mirror_rotate">Girar</string>
+    <string name="mirror_power">Power</string>
+    <string name="mirror_vol_up">Vol +</string>
+    <string name="mirror_vol_down">Vol −</string>
+    <string name="mirror_notifications">Notif.</string>
+    <string name="mirror_menu">Menú</string>
+    <string name="mirror_text">Texto</string>
+    <string name="gamepad_status_none">Mando: —</string>
+    <string name="gamepad_status_on">Mando: %1$s</string>
+    <string name="gamepad_attached">Mando reenviado al Emisor: %1$s</string>
+    <string name="gamepad_default_name">Mando</string>
+    <string name="send_text_title">Enviar texto al Emisor</string>
+    <string name="send">Enviar</string>
+
+    <string name="usb_permission_denied">Permiso USB denegado. Vuelve a intentarlo y acepta el aviso de Android.</string>
+    <string name="no_device">No hay ningún dispositivo ADB conectado.</string>
+
+    <!-- Session stages & errors -->
+    <string name="stage_connecting_tcp">Conectando ADB por TCP %1$s:%2$d…</string>
+    <string name="stage_opening_usb">Abriendo el dispositivo USB…</string>
+    <string name="stage_preparing_key">Preparando la clave ADB…</string>
+    <string name="stage_authorizing_adb">Autorizando ADB…</string>
+    <string name="stage_pushing_server">Enviando scrcpy-server…</string>
+    <string name="stage_starting_server">Iniciando scrcpy-server…</string>
+    <string name="stage_waiting_video">Esperando el vídeo…</string>
+
+    <string name="err_unsupported_codec">Códec de vídeo no soportado: %1$s</string>
+    <string name="err_missing_metadata">El servidor no envió los metadatos de la sesión</string>
+    <string name="err_invalid_screen_size">Tamaño de pantalla inválido: %1$dx%2$d</string>
+    <string name="err_decoder">Error del decodificador: %1$s</string>
+    <string name="err_invalid_video_packet">Paquete de vídeo inválido (tamaño: %1$d)</string>
+    <string name="err_no_response">sin respuesta</string>
+    <string name="err_open_service">No se pudo abrir %1$s (%2$s)</string>
+    <string name="err_server_tail">\n\nÚltimas líneas del servidor:\n%1$s</string>
+
+    <string name="log_usb_permission_granted">Permiso USB: concedido</string>
+    <string name="log_usb_permission_denied">Permiso USB: denegado</string>
+    <string name="log_opening_after_permission">Abriendo sesión tras conceder permiso</string>
+    <string name="log_sender_reconnected">Emisor reencontrado, reanudando sesión</string>
+    <string name="log_starting_session">Iniciando sesión de espejo</string>
+    <string name="log_usb_detached">USB desconectado (evento del sistema)</string>
+    <string name="log_waiting_sender">Esperando a que vuelva el Emisor…</string>
+    <string name="log_usb_recovery_failed">No se pudo recuperar el USB tras varios intentos</string>
+    <string name="log_accept_usb_debug">Acepta el aviso de depuración USB en el Emisor</string>
+
+    <string-array name="resolution_labels">
+        <item>Nativa del Emisor</item>
+        <item>1920 px</item>
+        <item>1600 px</item>
+        <item>1280 px</item>
+        <item>1024 px</item>
+    </string-array>
+    <string-array name="bitrate_labels">
+        <item>4 Mbps (más fluido)</item>
+        <item>8 Mbps (equilibrado)</item>
+        <item>16 Mbps (máxima calidad)</item>
+    </string-array>
+
+    <string name="gamepads_title">Mandos</string>
+    <string name="gamepad_none">No hay mandos conectados al Host. Conecta el mando por Bluetooth o al hub USB.</string>
+    <string name="gamepad_detect">Detectar</string>
+    <string name="gamepad_calibrate">Calibrar</string>
+    <string name="gamepad_detecting">Pulsa un botón del mando…</string>
+    <string name="gamepad_detected">¡Mando detectado!</string>
+    <string name="cal_title">Asignar y calibrar %1$s</string>
+    <string name="cal_skip_tip">Mantén 2 botones a la vez para saltar</string>
+    <string name="cal_test_tip">Prueba los botones · Mantén A para cerrar</string>
+    <string name="cal_skip">Saltar</string>
+    <string name="cal_reset">Restablecer</string>
+    <string name="cal_status_waiting">Esperando entrada…</string>
+    <string name="cal_status_detected">Detectado: %1$s — suelta para confirmar</string>
+    <string name="cal_status_assigned">Asignado: %1$s</string>
+    <string name="cal_status_skipping">Mantén los 2 botones para saltar…</string>
+    <string name="cal_status_closing">Mantén A para cerrar…</string>
+    <string name="cal_done_title">Calibración guardada</string>
+</resources>

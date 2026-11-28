@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gamepad_row_bg">#1AFFFFFF</color>
+    <color name="gamepad_detected_bg">#445EEAD4</color>
+
+    <!-- Marca (verde Android, variante oscura) -->
+    <color name="brand">#6DD58C</color>
+    <color name="on_brand">#0B2E1C</color>
+    <color name="brand_container">#143D29</color>
+    <color name="brand_strong">#A7F3C8</color>
+
+    <color name="status_connected">#A7F3C8</color>
+    <color name="status_warning">#FFB74D</color>
+    <color name="status_disconnected">#9E9E9E</color>
+
+    <color name="hero_cable_idle">#4A505C</color>
+    <color name="gamepad_pad_off">#9AA0A6</color>
+    <color name="gamepad_pad_on">#5EEAD4</color>
+</resources>

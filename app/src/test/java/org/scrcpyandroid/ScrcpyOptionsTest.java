@@ -1,0 +1,90 @@
+package org.scrcpyandroid;
+
+import org.junit.Test;
+import org.scrcpyandroid.scrcpy.ScrcpyOptions;
+
+import java.util.Locale;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class ScrcpyOptionsTest {
+
+    @Test
+    public void buildCommandMatchesScrcpyServer501Format() {
+        ScrcpyOptions options = new ScrcpyOptions(1920, 8_000_000);
+        String cmd = options.buildCommand(0x0000002a);
+
+        String expected = "CLASSPATH=/data/local/tmp/scrcpy-server.jar"
+                + " app_process / com.genymobile.scrcpy.Server 5.0.1"
+                + " scid=0000002a"
+                + " log_level=info"
+                + " video=true"
+                + " audio=false"
+                + " control=true"
+                + " tunnel_forward=true"
+                + " send_dummy_byte=false"
+                + " send_device_meta=true"
+                + " send_stream_meta=true"
+                + " send_frame_meta=true"
+                + " cleanup=false"
+                + " power_on=true"
+                + " clipboard_autosync=false"
+                + " video_codec=h264"
+                + " video_codec_options=i-frame-interval=1"
+                + " max_fps=60"
+                + " video_bit_rate=8000000"
+                + " max_size=1920"
+                + " stay_awake=true";
+
+        assertEquals(expected, cmd);
+    }
+
+    @Test
+    public void scidFormatsHighValuesAs8LowercaseHexDigits() {
+        ScrcpyOptions options = new ScrcpyOptions(0, 4_000_000);
+        String high = options.buildCommand(0x7fedcba9);
+        assertTrue(high.contains(" scid=7fedcba9 "));
+
+        String unsignedHigh = options.buildCommand(0xdeadbeef);
+        assertTrue(unsignedHigh.contains(" scid=deadbeef "));
+    }
+
+    @Test
+    public void maxSizeIsOnlyIncludedWhenPositive() {
+        ScrcpyOptions nativeSize = new ScrcpyOptions(0, 8_000_000);
+        assertFalse(nativeSize.buildCommand(1).contains("max_size="));
+
+        ScrcpyOptions negativeSize = new ScrcpyOptions(-100, 8_000_000);
+        assertFalse(negativeSize.buildCommand(1).contains("max_size="));
+
+        ScrcpyOptions capped = new ScrcpyOptions(1280, 8_000_000);
+        assertTrue(capped.buildCommand(1).contains(" max_size=1280 "));
+    }
+
+    @Test
+    public void stayAwakeReflectsOptionFlag() {
+        ScrcpyOptions options = new ScrcpyOptions(0, 8_000_000);
+        assertTrue(options.buildCommand(1).endsWith(" stay_awake=true"));
+
+        options.stayAwake = false;
+        assertTrue(options.buildCommand(1).endsWith(" stay_awake=false"));
+    }
+
+    @Test
+    public void buildCommandIsIndependentOfTurkishDefaultLocale() {
+        Locale previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            ScrcpyOptions options = new ScrcpyOptions(1600, 16_000_000);
+            String cmd = options.buildCommand(0x0123abcd);
+
+            assertTrue(cmd.contains(" scid=0123abcd "));
+            assertFalse(cmd.contains("ı"));
+            assertFalse(cmd.contains("İ"));
+        } finally {
+            Locale.setDefault(previous);
+        }
+    }
+}

@@ -1,0 +1,179 @@
+<resources>
+    <string name="app_name" translatable="false">scrcpy Android</string>
+    <string name="subtitle">Control and mirror your Android device over USB cable</string>
+    <string name="settings_title">Settings</string>
+
+    <string name="step2_title">Connect the cable</string>
+    <string name="hero_host">HOST</string>
+    <string name="hero_sender">SENDER</string>
+    <string name="hero_chip_searching">Searching…</string>
+    <string name="hero_chip_permission">Permission needed</string>
+    <string name="hero_chip_connected">Connected</string>
+    <string name="hero_title_found">Device detected</string>
+    <string name="hero_title_ready">Connection ready</string>
+    <string name="quick_bitrate_label">Bitrate %1$s</string>
+    <string name="step_idle">No cable</string>
+    <string name="step_found">Detected</string>
+    <string name="step_ready">Ready</string>
+    <string name="summary_title">Connection summary</string>
+    <string name="summary_cable">USB cable</string>
+    <string name="summary_auth">USB permission</string>
+    <string name="summary_gamepads">Gamepads</string>
+    <string name="summary_not_detected">Not detected</string>
+    <string name="summary_connected">Connected</string>
+    <string name="summary_pending">Pending</string>
+    <string name="summary_granted">Granted</string>
+    <string name="summary_pads_count" translatable="false">%1$d / 4</string>
+    <string-array name="bitrate_short_labels" translatable="false">
+        <item>4 Mbps</item>
+        <item>8 Mbps</item>
+        <item>16 Mbps</item>
+    </string-array>
+    <string name="usb_searching">Searching for ADB devices…</string>
+    <string name="usb_not_found">No ADB device detected.\n\nMake sure USB debugging is enabled on the Sender and that you are using a data cable. If the Host does not detect it, try a USB-C OTG adapter.</string>
+    <string name="usb_found_detail">%1$s\nTap \"Start mirroring\" to authorize the connection.</string>
+    <string name="usb_ready_detail">%1$s\nUSB permission granted.</string>
+    <string name="button_diagnostics">USB Diagnostics</string>
+    <string name="button_permission">Grant USB permission</string>
+
+    <string name="step3_title">Stream settings</string>
+    <string name="resolution">Resolution</string>
+    <string name="bitrate">Bitrate</string>
+    <string name="keep_awake">Keep Sender awake</string>
+    <string name="keep_awake_desc">Prevents the Sender screen from turning off while connected.</string>
+
+    <string name="app_preferences_title">App preferences</string>
+    <string name="theme_label">Theme</string>
+    <string name="language_label">Language</string>
+    <string-array name="theme_labels">
+        <item>System default</item>
+        <item>Light</item>
+        <item>Dark</item>
+    </string-array>
+    <string-array name="language_labels" translatable="false">
+        <item>System / Sistema</item>
+        <item>English</item>
+        <item>Español</item>
+    </string-array>
+    <string-array name="language_values" translatable="false">
+        <item>system</item>
+        <item>en</item>
+        <item>es</item>
+    </string-array>
+
+    <string name="start_mirror">Start mirroring</string>
+    <string name="usb_unavailable">USB not available on this Host.</string>
+    <string name="usb_permission_waiting">Accept the Android USB permission prompt…</string>
+    <string name="mirror_waiting_auth">Waiting for authorization…</string>
+    <string name="mirror_connected">Connected: %1$s</string>
+    <string name="usb_lost_title">USB disconnected</string>
+    <string name="usb_waiting">Waiting for the Sender to reconnect…</string>
+    <string name="usb_lost_help">The Sender disconnected. If this happens right when tapping Start mirroring, it is usually the hub: it cannot power the Sender and the gamepad at the same time. Use a powered/PD hub, try without the gamepad, or use a direct cable. Also check that you accepted the USB debugging prompt on the Sender.</string>
+    <string name="menu_symbol" translatable="false">≡</string>
+
+    <string name="diagnostics_title">USB Diagnostics</string>
+    <string name="diag_app_permission">\nApp permission: %1$s</string>
+    <string name="diag_no_usb">No USB devices connected.\n\nCheck the cable and make sure the Host is acting as a USB host (OTG).</string>
+    <string name="yes">yes</string>
+    <string name="no">no</string>
+    <string name="close">Close</string>
+    <string name="cancel">Cancel</string>
+    <string name="retry">Retry</string>
+
+    <string name="mirror_connecting">Connecting…</string>
+    <string name="mirror_auth">Accept the \"Allow USB debugging?\" prompt on the Sender and check \"Always allow from this computer\".</string>
+    <string name="mirror_ready">Mirroring</string>
+    <string name="mirror_error">Error</string>
+    <string name="mirror_exit">Exit</string>
+    <string name="mirror_back">Back</string>
+    <string name="mirror_home">Home</string>
+    <string name="mirror_recents">Apps</string>
+    <string name="mirror_rotate">Rotate</string>
+    <string name="mirror_power">Power</string>
+    <string name="mirror_vol_up">Vol +</string>
+    <string name="mirror_vol_down">Vol −</string>
+    <string name="mirror_notifications">Notif.</string>
+    <string name="mirror_menu">Menu</string>
+    <string name="mirror_text">Text</string>
+    <string name="gamepad_status_none">Gamepad: —</string>
+    <string name="gamepad_status_on">Gamepad: %1$s</string>
+    <string name="gamepad_attached">Gamepad forwarded to Sender: %1$s</string>
+    <string name="gamepad_default_name">Gamepad</string>
+    <string name="gamepad_row_label" translatable="false">%1$s\n%2$04x:%3$04x</string>
+    <string name="send_text_title">Send text to Sender</string>
+    <string name="send">Send</string>
+
+    <string name="usb_permission_denied">USB permission denied. Try again and accept the Android prompt.</string>
+    <string name="no_device">No ADB device connected.</string>
+
+    <!-- Session stages & errors -->
+    <string name="stage_connecting_tcp">Connecting ADB over TCP %1$s:%2$d…</string>
+    <string name="stage_opening_usb">Opening USB device…</string>
+    <string name="stage_preparing_key">Preparing ADB key…</string>
+    <string name="stage_authorizing_adb">Authorizing ADB…</string>
+    <string name="stage_pushing_server">Pushing scrcpy-server…</string>
+    <string name="stage_starting_server">Starting scrcpy-server…</string>
+    <string name="stage_waiting_video">Waiting for video…</string>
+
+    <string name="err_unsupported_codec">Unsupported video codec: %1$s</string>
+    <string name="err_missing_metadata">Server did not send session metadata</string>
+    <string name="err_invalid_screen_size">Invalid screen size: %1$dx%2$d</string>
+    <string name="err_decoder">Decoder error: %1$s</string>
+    <string name="err_invalid_video_packet">Invalid video packet (size: %1$d)</string>
+    <string name="err_no_response">no response</string>
+    <string name="err_open_service">Could not open %1$s (%2$s)</string>
+    <string name="err_server_tail">\n\nLast server lines:\n%1$s</string>
+
+    <string name="log_usb_permission_granted">USB permission: granted</string>
+    <string name="log_usb_permission_denied">USB permission: denied</string>
+    <string name="log_opening_after_permission">Opening session after permission granted</string>
+    <string name="log_sender_reconnected">Sender found again, resuming session</string>
+    <string name="log_starting_session">Starting mirror session</string>
+    <string name="log_usb_detached">USB disconnected (system event)</string>
+    <string name="log_waiting_sender">Waiting for the Sender to reconnect…</string>
+    <string name="log_usb_recovery_failed">Could not recover USB after several attempts</string>
+    <string name="log_accept_usb_debug">Accept the USB debugging prompt on the Sender</string>
+
+    <string-array name="resolution_labels">
+        <item>Sender native</item>
+        <item>1920 px</item>
+        <item>1600 px</item>
+        <item>1280 px</item>
+        <item>1024 px</item>
+    </string-array>
+    <string-array name="resolution_values" translatable="false">
+        <item>0</item>
+        <item>1920</item>
+        <item>1600</item>
+        <item>1280</item>
+        <item>1024</item>
+    </string-array>
+    <string-array name="bitrate_labels">
+        <item>4 Mbps (smoothest)</item>
+        <item>8 Mbps (balanced)</item>
+        <item>16 Mbps (highest quality)</item>
+    </string-array>
+    <string-array name="bitrate_values" translatable="false">
+        <item>4000000</item>
+        <item>8000000</item>
+        <item>16000000</item>
+    </string-array>
+
+    <string name="gamepads_title">Gamepads</string>
+    <string name="gamepad_none">No gamepads connected to the Host. Connect a gamepad via Bluetooth or USB hub.</string>
+    <string name="gamepad_detect">Detect</string>
+    <string name="gamepad_calibrate">Calibrate</string>
+    <string name="gamepad_detecting">Press a button on the gamepad…</string>
+    <string name="gamepad_detected">Gamepad detected!</string>
+    <string name="cal_title">Map &amp; calibrate %1$s</string>
+    <string name="cal_skip_tip">Hold any 2 buttons together to skip</string>
+    <string name="cal_test_tip">Test your controls · Hold A to close</string>
+    <string name="cal_skip">Skip</string>
+    <string name="cal_reset">Reset</string>
+    <string name="cal_status_waiting">Waiting for input…</string>
+    <string name="cal_status_detected">Detected: %1$s — release to confirm</string>
+    <string name="cal_status_assigned">Assigned: %1$s</string>
+    <string name="cal_status_skipping">Hold both buttons to skip…</string>
+    <string name="cal_status_closing">Hold A to close…</string>
+    <string name="cal_done_title">Calibration saved</string>
+</resources>
