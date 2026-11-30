@@ -45,6 +45,7 @@ public class MainActivity extends AppCompatActivity {
     static final String PREF_RESOLUTION = "resolution";
     static final String PREF_BITRATE = "bitrate";
     static final String PREF_STAY_AWAKE = "stay_awake";
+    static final String PREF_AUDIO = "audio";
 
     private UsbManager usbManager;
     private InputManager inputManager;
@@ -413,12 +414,14 @@ public class MainActivity extends AppCompatActivity {
         int resolution = Integer.parseInt(resValues[resIndex]);
         int bitrate = Integer.parseInt(bitValues[bitIndex]);
         boolean stayAwake = prefs.getBoolean(PREF_STAY_AWAKE, true);
+        boolean audio = prefs.getBoolean(PREF_AUDIO, true);
 
         Intent intent = new Intent(this, MirrorActivity.class);
         intent.putExtra(MirrorActivity.EXTRA_DEVICE, device);
         intent.putExtra(MirrorActivity.EXTRA_MAX_SIZE, resolution);
         intent.putExtra(MirrorActivity.EXTRA_BITRATE, bitrate);
         intent.putExtra(MirrorActivity.EXTRA_STAY_AWAKE, stayAwake);
+        intent.putExtra(MirrorActivity.EXTRA_AUDIO, audio);
         intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_MODE, "auto");
         startActivity(intent);
     }

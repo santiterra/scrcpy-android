@@ -34,6 +34,8 @@
     <string name="bitrate">Bitrate</string>
     <string name="keep_awake">Mantener el Emisor despierto</string>
     <string name="keep_awake_desc">Evita que la pantalla del Emisor se apague mientras está conectado.</string>
+    <string name="stream_audio">Transmitir audio</string>
+    <string name="stream_audio_desc">Reenvía el audio del Emisor por USB (requiere Android 11+ en el Emisor).</string>
 
     <string name="app_preferences_title">Preferencias de la app</string>
     <string name="theme_label">Tema</string>
