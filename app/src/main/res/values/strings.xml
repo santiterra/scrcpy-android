@@ -165,9 +165,12 @@
     <string name="gamepad_none">No gamepads connected to the Host. Connect a gamepad via Bluetooth or USB hub.</string>
     <string name="gamepad_detect">Detect</string>
     <string name="gamepad_calibrate">Calibrate</string>
+    <string name="gamepad_test">Test</string>
     <string name="gamepad_detecting">Press a button on the gamepad…</string>
     <string name="gamepad_detected">Gamepad detected!</string>
     <string name="cal_title">Map &amp; calibrate %1$s</string>
+    <string name="cal_test_title">Test %1$s</string>
+    <string name="cal_test_ready">Press any button, trigger, or stick</string>
     <string name="cal_skip_tip">Hold any 2 buttons together to skip</string>
     <string name="cal_test_tip">Test your controls · Hold A to close</string>
     <string name="cal_skip">Skip</string>

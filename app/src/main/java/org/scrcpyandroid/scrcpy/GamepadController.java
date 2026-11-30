@@ -671,12 +671,28 @@ public final class GamepadController {
             }
         }
 
-        if (!dpadKeyHeld && !calibration.hasDpadMappings()) {
-            float hatX = axis(event, MotionEvent.AXIS_HAT_X, -1f, 1f);
-            float hatY = axis(event, MotionEvent.AXIS_HAT_Y, -1f, 1f);
-            state.setHat(hatX, hatY);
-        } else if (calibration.hasDpadMappings()) {
+        float hatX = axis(event, MotionEvent.AXIS_HAT_X, -1f, 1f);
+        float hatY = axis(event, MotionEvent.AXIS_HAT_Y, -1f, 1f);
+        if (!calibration.hasDpadMappings()) {
+            if (!dpadKeyHeld) {
+                state.setHat(hatX, hatY);
+            }
+        } else {
             state.setHat(0f, 0f);
+            if (!dpadKeyHeld) {
+                if (calibration.getBinding(GamepadCalibration.Control.DPAD_UP) == null) {
+                    state.setButton(HidGamepadState.BTN_DPAD_UP, hatY < -0.5f);
+                }
+                if (calibration.getBinding(GamepadCalibration.Control.DPAD_DOWN) == null) {
+                    state.setButton(HidGamepadState.BTN_DPAD_DOWN, hatY > 0.5f);
+                }
+                if (calibration.getBinding(GamepadCalibration.Control.DPAD_LEFT) == null) {
+                    state.setButton(HidGamepadState.BTN_DPAD_LEFT, hatX < -0.5f);
+                }
+                if (calibration.getBinding(GamepadCalibration.Control.DPAD_RIGHT) == null) {
+                    state.setButton(HidGamepadState.BTN_DPAD_RIGHT, hatX > 0.5f);
+                }
+            }
         }
 
         state.setLeftStick(leftX, leftY);

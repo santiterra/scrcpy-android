@@ -59,6 +59,7 @@ public final class CalibrationDialog extends AppCompatDialog {
 
     private final int deviceId;
     private final String deviceKey;
+    private final boolean testOnly;
     private final GamepadController gamepad = new GamepadController();
     private final GamepadController previewGamepad = new GamepadController();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -95,12 +96,18 @@ public final class CalibrationDialog extends AppCompatDialog {
     private MaterialButton skipButton;
 
     public CalibrationDialog(@NonNull Context context, int deviceId, String deviceKey, String deviceName) {
+        this(context, deviceId, deviceKey, deviceName, false);
+    }
+
+    public CalibrationDialog(@NonNull Context context, int deviceId, String deviceKey,
+                             String deviceName, boolean testOnly) {
         super(context);
         this.deviceId = deviceId;
         this.deviceKey = deviceKey;
+        this.testOnly = testOnly;
         this.calibration = GamepadCalibration.load(context, deviceKey);
         this.gamepad.setCalibration(new GamepadCalibration());
-        setTitle(context.getString(R.string.cal_title, deviceName));
+        setTitle(context.getString(testOnly ? R.string.cal_test_title : R.string.cal_title, deviceName));
     }
 
     @Override
@@ -138,7 +145,13 @@ public final class CalibrationDialog extends AppCompatDialog {
             enterStep(0);
         });
 
-        enterStep(0);
+        if (testOnly) {
+            skipButton.setVisibility(View.GONE);
+            resetButton.setVisibility(View.GONE);
+            enterStep(STEPS.length);
+        } else {
+            enterStep(0);
+        }
     }
 
     private void enterStep(int index) {
@@ -171,9 +184,9 @@ public final class CalibrationDialog extends AppCompatDialog {
             previewGamepad.setCalibration(calibration);
             previewGamepad.setPreviewMode(true);
             updateLivePreviewDiagram();
-            liveFeedback.setText(R.string.cal_done_title);
+            liveFeedback.setText(testOnly ? R.string.cal_test_ready : R.string.cal_done_title);
             skipButton.setEnabled(false);
-            skipButton.setVisibility(View.INVISIBLE);
+            skipButton.setVisibility(testOnly ? View.GONE : View.INVISIBLE);
         }
     }
 
@@ -286,7 +299,7 @@ public final class CalibrationDialog extends AppCompatDialog {
             closeHoldActive = false;
             handler.removeCallbacks(closeHoldTick);
             liveBar.setVisibility(View.INVISIBLE);
-            liveFeedback.setText(R.string.cal_done_title);
+            liveFeedback.setText(testOnly ? R.string.cal_test_ready : R.string.cal_done_title);
         }
     }
 
@@ -342,7 +355,9 @@ public final class CalibrationDialog extends AppCompatDialog {
             }
 
             Control ctrl = STEPS[stepIndex];
-            if (ctrl.isDigitalControl() || (ctrl.kind == Control.Kind.TRIGGER && latchedAxis < 0)) {
+            if (ctrl.kind == Control.Kind.BUTTON
+                    || ((ctrl.kind == Control.Kind.DPAD || ctrl.kind == Control.Kind.TRIGGER)
+                    && latchedAxis < 0)) {
                 pendingKeyCode = keyCode;
                 liveFeedback.setText(getContext().getString(
                         R.string.cal_status_detected, GamepadCalibration.formatKeyCode(keyCode)));
@@ -375,7 +390,8 @@ public final class CalibrationDialog extends AppCompatDialog {
 
             if (stepIndex < STEPS.length && !advancing && pendingKeyCode == keyCode) {
                 Control ctrl = STEPS[stepIndex];
-                if (ctrl.isDigitalControl()) {
+                if (ctrl.kind == Control.Kind.BUTTON
+                        || (ctrl.kind == Control.Kind.DPAD && latchedAxis < 0)) {
                     Binding binding = Binding.key(keyCode);
                     calibration.setBinding(ctrl, binding);
                     commitAndAdvance(binding.describe());
@@ -430,6 +446,9 @@ public final class CalibrationDialog extends AppCompatDialog {
             float bestDelta = 0.60f;
             boolean bestPos = true;
             for (int axis : axes) {
+                if (isExcludedForDpad(axis)) {
+                    continue;
+                }
                 float rest = getRestStick(axis);
                 float val = gamepad.normalizeAxis(event, axis, -1f, 1f);
                 float delta = val - rest;
@@ -559,6 +578,21 @@ public final class CalibrationDialog extends AppCompatDialog {
         liveFeedback.setText(getContext().getString(R.string.cal_status_detected, label));
     }
 
+    private boolean isExcludedForDpad(int axis) {
+        if (axis == MotionEvent.AXIS_LTRIGGER || axis == MotionEvent.AXIS_RTRIGGER
+                || axis == MotionEvent.AXIS_BRAKE || axis == MotionEvent.AXIS_GAS) {
+            return true;
+        }
+        if (axis == calibration.leftTriggerAxis || axis == calibration.rightTriggerAxis) {
+            return true;
+        }
+        if (axis == calibration.leftXAxis || axis == calibration.leftYAxis
+                || axis == calibration.rightXAxis || axis == calibration.rightYAxis) {
+            return true;
+        }
+        return false;
+    }
+
     private boolean isExcludedForTrigger(int axis, Control ctrl) {
         if (axis == MotionEvent.AXIS_HAT_X || axis == MotionEvent.AXIS_HAT_Y) {
             return true;
@@ -664,6 +698,9 @@ public final class CalibrationDialog extends AppCompatDialog {
                 && STEPS[stepIndex].kind == Control.Kind.BUTTON
                 && latchedAxis < 0;
         for (int axis : axes) {
+            if (axis == MotionEvent.AXIS_HAT_X || axis == MotionEvent.AXIS_HAT_Y) {
+                continue;
+            }
             float stickVal = gamepad.normalizeAxis(event, axis, -1f, 1f);
             float trigVal = gamepad.normalizeAxis(event, axis, 0f, 1f);
             Float existingStick = restStick.get(axis);
@@ -682,6 +719,9 @@ public final class CalibrationDialog extends AppCompatDialog {
     }
 
     private float getRestStick(int axis) {
+        if (axis == MotionEvent.AXIS_HAT_X || axis == MotionEvent.AXIS_HAT_Y) {
+            return 0f;
+        }
         Float v = restStick.get(axis);
         return v != null ? v : 0f;
     }

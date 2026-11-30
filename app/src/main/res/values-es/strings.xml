@@ -134,9 +134,12 @@
     <string name="gamepad_none">No hay mandos conectados al Host. Conecta el mando por Bluetooth o al hub USB.</string>
     <string name="gamepad_detect">Detectar</string>
     <string name="gamepad_calibrate">Calibrar</string>
+    <string name="gamepad_test">Probar</string>
     <string name="gamepad_detecting">Pulsa un botón del mando…</string>
     <string name="gamepad_detected">¡Mando detectado!</string>
     <string name="cal_title">Asignar y calibrar %1$s</string>
+    <string name="cal_test_title">Probar %1$s</string>
+    <string name="cal_test_ready">Pulsa cualquier botón, gatillo o stick</string>
     <string name="cal_skip_tip">Mantén 2 botones a la vez para saltar</string>
     <string name="cal_test_tip">Prueba los botones · Mantén A para cerrar</string>
     <string name="cal_skip">Saltar</string>
