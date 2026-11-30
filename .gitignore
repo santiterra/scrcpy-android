@@ -8,6 +8,17 @@ local.properties
 captures/
 *.jks
 *.keystore
+*.pem
+*.p12
+*.pfx
+*.key
+*.pk8
+.env
+.env.*
+google-services.json
+*.apk
+*.aab
+RELEASE_NOTES.md
 docs/
 AGENTS.md
 ARCHITECTURE.md

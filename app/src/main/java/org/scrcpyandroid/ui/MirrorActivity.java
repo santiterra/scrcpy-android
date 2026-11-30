@@ -202,8 +202,10 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         hideSystemUi();
 
         device = getParcelableUsbDevice(getIntent(), EXTRA_DEVICE);
-        tcpHost = getIntent().getStringExtra(EXTRA_TCP_HOST);
-        tcpPort = getIntent().getIntExtra(EXTRA_TCP_PORT, 0);
+        if (isDebuggable()) {
+            tcpHost = getIntent().getStringExtra(EXTRA_TCP_HOST);
+            tcpPort = getIntent().getIntExtra(EXTRA_TCP_PORT, 0);
+        }
         int maxSize = getIntent().getIntExtra(EXTRA_MAX_SIZE, 0);
         int bitrate = getIntent().getIntExtra(EXTRA_BITRATE, 8_000_000);
         boolean stayAwake = getIntent().getBooleanExtra(EXTRA_STAY_AWAKE, true);
