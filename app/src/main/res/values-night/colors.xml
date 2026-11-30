@@ -16,4 +16,8 @@
     <color name="hero_cable_idle">#4A505C</color>
     <color name="gamepad_pad_off">#9AA0A6</color>
     <color name="gamepad_pad_on">#5EEAD4</color>
+    <color name="gamepad_diagram_body_fill">#2B3330</color>
+    <color name="gamepad_diagram_body_stroke">#7C8E85</color>
+    <color name="gamepad_diagram_control_fill">#2EFFFFFF</color>
+    <color name="gamepad_diagram_control_stroke">#B3C6D4CD</color>
 </resources>
