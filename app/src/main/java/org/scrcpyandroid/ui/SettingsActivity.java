@@ -269,18 +269,10 @@ public class SettingsActivity extends AppCompatActivity {
             name.setText(getString(R.string.gamepad_row_label, label,
                     device.getVendorId(), device.getProductId()));
             MaterialButton calibrate = row.findViewById(R.id.button_calibrate);
+            MaterialButton test = row.findViewById(R.id.button_test);
             final int deviceId = id;
-            calibrate.setOnClickListener(v -> {
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-                if (calibrationDialog != null && calibrationDialog.isShowing()) {
-                    calibrationDialog.dismiss();
-                }
-                calibrationDialog = new CalibrationDialog(this, deviceId,
-                        GamepadCalibration.keyOf(device), label);
-                calibrationDialog.show();
-            });
+            calibrate.setOnClickListener(v -> showCalibrationDialog(deviceId, device, label, false));
+            test.setOnClickListener(v -> showCalibrationDialog(deviceId, device, label, true));
             gamepadRows.put(deviceId, row);
             gamepadList.addView(row);
         }
@@ -291,6 +283,18 @@ public class SettingsActivity extends AppCompatActivity {
                     com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF888888));
             gamepadList.addView(empty);
         }
+    }
+
+    private void showCalibrationDialog(int deviceId, InputDevice device, String label, boolean testOnly) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (calibrationDialog != null && calibrationDialog.isShowing()) {
+            calibrationDialog.dismiss();
+        }
+        calibrationDialog = new CalibrationDialog(this, deviceId,
+                GamepadCalibration.keyOf(device), label, testOnly);
+        calibrationDialog.show();
     }
 
     private final Runnable clearDetection = () -> {
