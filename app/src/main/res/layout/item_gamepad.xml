@@ -27,11 +27,12 @@
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/button_test"
-        style="@style/Widget.Material3.Button.TextButton"
+        style="@style/Widget.Material3.Button.OutlinedButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
+        android:layout_marginStart="8dp"
         android:minHeight="48dp"
         android:text="@string/gamepad_test"
-        android:textColor="?attr/colorOnSurfaceVariant" />
+        android:textColor="?attr/colorOnSurfaceVariant"
+        app:strokeColor="?attr/colorOutlineVariant" />
 </LinearLayout>
