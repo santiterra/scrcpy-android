@@ -42,6 +42,7 @@ public class SettingsActivity extends AppCompatActivity {
     private Spinner themeSpinner;
     private Spinner languageSpinner;
     private MaterialSwitch stayAwakeSwitch;
+    private MaterialSwitch audioSwitch;
     private LinearLayout gamepadList;
     private InputManager inputManager;
     private CalibrationDialog calibrationDialog;
@@ -107,6 +108,7 @@ public class SettingsActivity extends AppCompatActivity {
         themeSpinner = findViewById(R.id.spinner_theme);
         languageSpinner = findViewById(R.id.spinner_language);
         stayAwakeSwitch = findViewById(R.id.switch_awake);
+        audioSwitch = findViewById(R.id.switch_audio);
         gamepadList = findViewById(R.id.gamepad_list);
         inputManager = (InputManager) getSystemService(INPUT_SERVICE);
 
@@ -118,6 +120,10 @@ public class SettingsActivity extends AppCompatActivity {
         stayAwakeSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_STAY_AWAKE, true));
         stayAwakeSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
                 prefs.edit().putBoolean(MainActivity.PREF_STAY_AWAKE, isChecked).apply());
+
+        audioSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_AUDIO, true));
+        audioSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(MainActivity.PREF_AUDIO, isChecked).apply());
 
         refreshGamepads();
 

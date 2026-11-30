@@ -52,6 +52,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     public static final String EXTRA_MAX_SIZE = "max_size";
     public static final String EXTRA_BITRATE = "bitrate";
     public static final String EXTRA_STAY_AWAKE = "stay_awake";
+    public static final String EXTRA_AUDIO = "audio";
     public static final String EXTRA_TCP_HOST = "tcp_host";
     public static final String EXTRA_TCP_PORT = "tcp_port";
     public static final String EXTRA_TEST_GAMEPAD = "test_gamepad";
@@ -206,8 +207,10 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         int maxSize = getIntent().getIntExtra(EXTRA_MAX_SIZE, 0);
         int bitrate = getIntent().getIntExtra(EXTRA_BITRATE, 8_000_000);
         boolean stayAwake = getIntent().getBooleanExtra(EXTRA_STAY_AWAKE, true);
+        boolean audio = getIntent().getBooleanExtra(EXTRA_AUDIO, true);
         options = new ScrcpyOptions(maxSize, bitrate);
         options.stayAwake = stayAwake;
+        options.audio = audio;
 
         surfaceView = findViewById(R.id.surface_view);
         statusOverlay = findViewById(R.id.status_overlay);

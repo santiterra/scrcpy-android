@@ -59,8 +59,10 @@ public final class ScrcpySession {
     private org.scrcpyandroid.adb.AdbChannel channel;
     private AdbStream shellStream;
     private AdbStream videoStream;
+    private AdbStream audioStream;
     private AdbStream controlStream;
     private VideoDecoder decoder;
+    private AudioPlayer audioPlayer;
     private volatile ControlWriter controls;
     private Surface surface;
     private Context context;
@@ -232,6 +234,17 @@ public final class ScrcpySession {
                 }
                 videoStream = openedVideo;
             }
+            AdbStream openedAudio = null;
+            if (options.audio) {
+                openedAudio = openServiceWithRetry("localabstract:" + socketName, 10_000);
+                synchronized (this) {
+                    if (stopped) {
+                        closeQuietly(openedAudio);
+                        return;
+                    }
+                    audioStream = openedAudio;
+                }
+            }
             AdbStream openedControl = openServiceWithRetry("localabstract:" + socketName, 10_000);
             synchronized (this) {
                 if (stopped) {
@@ -297,6 +310,11 @@ public final class ScrcpySession {
                 controls = createdControls;
                 createdControls.start();
                 startControlDrain(openedControl);
+                if (openedAudio != null) {
+                    AudioPlayer createdAudio = new AudioPlayer(openedAudio);
+                    audioPlayer = createdAudio;
+                    createdAudio.start();
+                }
             }
 
             post(() -> {
@@ -613,7 +631,9 @@ public final class ScrcpySession {
     private void cleanup() {
         ControlWriter oldControls;
         VideoDecoder oldDecoder;
+        AudioPlayer oldAudioPlayer;
         AdbStream oldVideo;
+        AdbStream oldAudio;
         AdbStream oldControl;
         AdbStream oldShell;
         AdbConnection oldAdb;
@@ -624,8 +644,12 @@ public final class ScrcpySession {
             controls = null;
             oldDecoder = decoder;
             decoder = null;
+            oldAudioPlayer = audioPlayer;
+            audioPlayer = null;
             oldVideo = videoStream;
             videoStream = null;
+            oldAudio = audioStream;
+            audioStream = null;
             oldControl = controlStream;
             controlStream = null;
             oldShell = shellStream;
@@ -638,10 +662,14 @@ public final class ScrcpySession {
         if (oldControls != null) {
             oldControls.stop();
         }
+        if (oldAudioPlayer != null) {
+            oldAudioPlayer.stop();
+        }
         if (oldDecoder != null) {
             oldDecoder.shutdown();
         }
         closeQuietly(oldVideo);
+        closeQuietly(oldAudio);
         closeQuietly(oldControl);
         closeQuietly(oldShell);
         if (oldAdb != null) {

@@ -21,7 +21,8 @@ public class ScrcpyOptionsTest {
                 + " scid=0000002a"
                 + " log_level=info"
                 + " video=true"
-                + " audio=false"
+                + " audio=true"
+                + " audio_codec=raw"
                 + " control=true"
                 + " tunnel_forward=true"
                 + " send_dummy_byte=false"
@@ -70,6 +71,20 @@ public class ScrcpyOptionsTest {
 
         options.stayAwake = false;
         assertTrue(options.buildCommand(1).endsWith(" stay_awake=false"));
+    }
+
+    @Test
+    public void audioReflectsOptionFlag() {
+        ScrcpyOptions options = new ScrcpyOptions(0, 8_000_000);
+        assertTrue(options.audio);
+        String withAudio = options.buildCommand(1);
+        assertTrue(withAudio.contains(" audio=true "));
+        assertTrue(withAudio.contains(" audio_codec=raw "));
+
+        options.audio = false;
+        String withoutAudio = options.buildCommand(1);
+        assertTrue(withoutAudio.contains(" audio=false "));
+        assertFalse(withoutAudio.contains("audio_codec=raw"));
     }
 
     @Test

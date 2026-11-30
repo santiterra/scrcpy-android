@@ -11,6 +11,7 @@ public final class ScrcpyOptions {
     public int bitRate;
     public int maxFps = 60;
     public boolean stayAwake = true;
+    public boolean audio = true;
 
     public ScrcpyOptions(int maxSize, int bitRate) {
         this.maxSize = maxSize;
@@ -25,8 +26,11 @@ public final class ScrcpyOptions {
                 .append(String.format(Locale.US, " scid=%08x", scid))
                 .append(" log_level=info")
                 .append(" video=true")
-                .append(" audio=false")
-                .append(" control=true")
+                .append(" audio=").append(audio);
+        if (audio) {
+            cmd.append(" audio_codec=raw");
+        }
+        cmd.append(" control=true")
                 .append(" tunnel_forward=true")
                 .append(" send_dummy_byte=false")
                 .append(" send_device_meta=true")
