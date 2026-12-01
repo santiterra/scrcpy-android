@@ -35,6 +35,9 @@ public class UsbHeroView extends BaseHeroView {
     private final Paint scanDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final Path cablePath = new Path();
+    private final android.graphics.PathMeasure cableMeasure = new android.graphics.PathMeasure();
+    private float cableLength;
+    private final float[] flowPos = new float[2];
     private final DashPathEffect idleCableDash = new DashPathEffect(new float[]{3f, 9f}, 0f);
     private final DashPathEffect scanRingDash = new DashPathEffect(new float[]{4f, 7f}, 0f);
 
@@ -67,7 +70,7 @@ public class UsbHeroView extends BaseHeroView {
         cableHaloPaint.setStrokeWidth(12f);
         cableHaloPaint.setStrokeCap(Paint.Cap.ROUND);
 
-        cableFlowPaint.setStyle(Paint.Style.STROKE);
+        cableFlowPaint.setStyle(Paint.Style.FILL);
         cableFlowPaint.setStrokeWidth(4.5f);
         cableFlowPaint.setStrokeCap(Paint.Cap.ROUND);
 
@@ -81,12 +84,14 @@ public class UsbHeroView extends BaseHeroView {
 
         cablePath.moveTo(120f, 112f);
         cablePath.cubicTo(106f, 130f, 134f, 156f, 120f, 174f);
+        cableMeasure.setPath(cablePath, false);
+        cableLength = cableMeasure.getLength();
 
         accentColor = ContextCompat.getColor(context, R.color.status_disconnected);
     }
 
     public void setState(@NonNull State newState) {
-        if (this.state == newState && isAnimating()) {
+        if (this.state == newState && (isAnimating() || !animationsEnabled())) {
             return;
         }
         this.state = newState;
@@ -144,9 +149,12 @@ public class UsbHeroView extends BaseHeroView {
         // Cable flow dots (FOUND & READY)
         if (state == State.FOUND || state == State.READY) {
             cableFlowPaint.setColor(accentColor);
-            float phase = -animProgress * 40f;
-            cableFlowPaint.setPathEffect(new DashPathEffect(new float[]{2f, 18f}, phase));
-            canvas.drawPath(cablePath, cableFlowPaint);
+            float spacing = cableLength / 4f;
+            float offset = (animProgress * cableLength) % spacing;
+            for (float d = offset; d < cableLength; d += spacing) {
+                cableMeasure.getPosTan(d, flowPos, null);
+                canvas.drawCircle(flowPos[0], flowPos[1], 2.4f, cableFlowPaint);
+            }
         }
 
         // Plugs

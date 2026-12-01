@@ -52,7 +52,8 @@ public final class AdbKeyCert {
     private static final long ONE_DAY_MS = 86_400_000L;
     private static final long TEN_YEARS_MS = 10L * 365L * ONE_DAY_MS;
 
-    private AdbKeyCert() {
+    public static boolean isTls13Supported() {
+        return android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q;
     }
 
     /**
@@ -131,7 +132,17 @@ public final class AdbKeyCert {
             }
 
             private boolean matchesKeyType(String keyType) {
-                return keyType == null || keyType.equalsIgnoreCase(privateKey.getAlgorithm());
+                if (keyType == null) {
+                    return true;
+                }
+                String alg = privateKey.getAlgorithm();
+                if (keyType.equalsIgnoreCase(alg)) {
+                    return true;
+                }
+                if ("RSA".equalsIgnoreCase(alg) && ("RSA_PSS".equalsIgnoreCase(keyType) || "RSASSA-PSS".equalsIgnoreCase(keyType))) {
+                    return true;
+                }
+                return false;
             }
 
             private boolean matchesAnyKeyType(String[] keyTypes) {

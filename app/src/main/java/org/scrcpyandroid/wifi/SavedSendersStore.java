@@ -25,7 +25,7 @@ public final class SavedSendersStore {
     public static final String PREF_WIFI_QUICK_RECONNECT = "wifi_quick_reconnect";
 
     private final SharedPreferences sendersPrefs;
-    private final Object lock = new Object();
+    private static final Object LOCK = new Object();
 
     public SavedSendersStore(@NonNull Context context) {
         this.sendersPrefs = context.getApplicationContext()
@@ -34,14 +34,14 @@ public final class SavedSendersStore {
 
     @NonNull
     public List<SavedSender> loadAll() {
-        synchronized (lock) {
+        synchronized (LOCK) {
             return SavedSenderCodec.decodeList(sendersPrefs.getString(KEY_SENDERS_JSON, null));
         }
     }
 
     @NonNull
     public List<SavedSender> upsert(@NonNull SavedSender sender) {
-        synchronized (lock) {
+        synchronized (LOCK) {
             List<SavedSender> current = loadAll();
             List<SavedSender> updated = SavedSenderCodec.upsert(current, sender);
             sendersPrefs.edit()
@@ -52,7 +52,7 @@ public final class SavedSendersStore {
     }
 
     public boolean remove(@NonNull String id) {
-        synchronized (lock) {
+        synchronized (LOCK) {
             List<SavedSender> current = loadAll();
             List<SavedSender> remaining = new ArrayList<>(current.size());
             boolean removed = false;

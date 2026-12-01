@@ -255,8 +255,8 @@ public final class WifiConnector {
                 ip,
                 SubnetScanner.DEFAULT_TCP_PORT,
                 false,
-                preferred != null ? preferred.id : null,
-                preferred != null ? preferred.displayName : ip);
+                null,
+                ip);
     }
 
     private static boolean isCancelled(@Nullable AtomicBoolean cancelled) {

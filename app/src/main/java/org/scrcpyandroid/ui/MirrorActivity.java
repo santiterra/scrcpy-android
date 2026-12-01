@@ -93,6 +93,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
 
     private ScrcpySession session;
     private ConnectionTarget target;
+    private androidx.appcompat.app.AlertDialog activeDialog;
     private boolean usbReceiversRegistered;
     private ScrcpyOptions options;
     private volatile int videoWidth;
@@ -331,14 +332,22 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         toolbarScrim.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
+    private void dismissActiveDialog() {
+        if (activeDialog != null && activeDialog.isShowing()) {
+            activeDialog.dismiss();
+        }
+        activeDialog = null;
+    }
+
     private void showTextDialog() {
         if (isFinishing() || isDestroyed()) {
             return;
         }
+        dismissActiveDialog();
         EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT);
         input.setHint(R.string.mirror_text);
-        new MaterialAlertDialogBuilder(this)
+        activeDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.send_text_title)
                 .setView(input)
                 .setPositiveButton(R.string.send, (dialog, which) -> {
@@ -348,7 +357,13 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                     }
                 })
                 .setNegativeButton(R.string.cancel, null)
-                .show();
+                .create();
+        activeDialog.setOnDismissListener(dialog -> {
+            if (activeDialog == dialog) {
+                activeDialog = null;
+            }
+        });
+        activeDialog.show();
     }
 
     private void withControls(ControlAction action) {
@@ -521,8 +536,18 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         session = new ScrcpySession();
         ScrcpySession.Listener sessionListener = new ScrcpySession.Listener() {
             @Override
+            public void onTargetChanged(ConnectionTarget newTarget) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && newTarget != null) {
+                        target = newTarget;
+                    }
+                });
+            }
+
+            @Override
             public void onStage(String stage) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     statusOverlay.setVisibility(connected ? View.GONE : View.VISIBLE);
                     statusText.setText(stage);
                 });
@@ -531,6 +556,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             @Override
             public void onAuthRequired() {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     statusOverlay.setVisibility(View.VISIBLE);
                     statusHint.setText(target != null && target.isWifi()
                             ? R.string.mirror_auth_wifi : R.string.mirror_auth);
@@ -547,6 +573,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             @Override
             public void onVideoSize(int width, int height) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     videoWidth = width;
                     videoHeight = height;
                     surfaceView.setVideoSize(width, height);
@@ -556,6 +583,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             @Override
             public void onConnected(String deviceName) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     connected = true;
                     recovering = false;
                     recoveryAttempts = 0;
@@ -576,7 +604,10 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
 
             @Override
             public void onError(String message) {
-                runOnUiThread(() -> showError(message));
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    showError(message);
+                });
             }
         };
         session.start(this, target, options, surface, sessionListener);
@@ -664,8 +695,9 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         if (usbErrorShown || isFinishing() || isDestroyed()) {
             return;
         }
+        dismissActiveDialog();
         usbErrorShown = true;
-        new MaterialAlertDialogBuilder(this)
+        activeDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.usb_lost_title)
                 .setMessage(R.string.usb_lost_help)
                 .setPositiveButton(R.string.retry, (dialog, which) -> {
@@ -674,7 +706,14 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                     beginRecovery();
                 })
                 .setNegativeButton(R.string.close, (dialog, which) -> finish())
-                .show();
+                .create();
+        activeDialog.setOnDismissListener(dialog -> {
+            usbErrorShown = false;
+            if (activeDialog == dialog) {
+                activeDialog = null;
+            }
+        });
+        activeDialog.show();
     }
 
     private void stopSession() {
@@ -709,8 +748,9 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         if (errorDialogShown || isFinishing() || isDestroyed()) {
             return;
         }
+        dismissActiveDialog();
         errorDialogShown = true;
-        new MaterialAlertDialogBuilder(this)
+        activeDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.mirror_error)
                 .setMessage(message)
                 .setPositiveButton(R.string.retry, (dialog, which) -> {
@@ -718,7 +758,14 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                     startSession(surfaceView.getHolder().getSurface());
                 })
                 .setNegativeButton(R.string.close, (dialog, which) -> finish())
-                .show();
+                .create();
+        activeDialog.setOnDismissListener(dialog -> {
+            errorDialogShown = false;
+            if (activeDialog == dialog) {
+                activeDialog = null;
+            }
+        });
+        activeDialog.show();
     }
 
     private void appendLog(String line) {
@@ -727,6 +774,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
 
     @Override
     protected void onDestroy() {
+        dismissActiveDialog();
         if (usbReceiversRegistered) {
             try {
                 unregisterReceiver(detachReceiver);
@@ -753,7 +801,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     private ConnectionTarget resolveConnectionTarget(Intent intent) {
         ConnectionTarget explicit = getParcelableExtraCompat(
                 intent, EXTRA_TARGET, ConnectionTarget.class);
-        if (explicit != null) {
+        if (explicit != null && explicit.isValid()) {
             return explicit;
         }
         UsbDevice legacyDevice = getParcelableExtraCompat(

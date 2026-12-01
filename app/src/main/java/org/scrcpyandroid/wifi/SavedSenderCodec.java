@@ -36,11 +36,16 @@ public final class SavedSenderCodec {
         }
         StringBuilder sb = new StringBuilder();
         sb.append('[');
-        for (int i = 0; i < senders.size(); i++) {
-            if (i > 0) {
+        boolean first = true;
+        for (SavedSender s : senders) {
+            if (s == null) {
+                continue;
+            }
+            if (!first) {
                 sb.append(',');
             }
-            appendSenderJson(sb, senders.get(i));
+            first = false;
+            appendSenderJson(sb, s);
         }
         sb.append(']');
         return sb.toString();
@@ -65,7 +70,7 @@ public final class SavedSenderCodec {
                 }
             }
             return Collections.unmodifiableList(result);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | StackOverflowError e) {
             return Collections.emptyList();
         }
     }
@@ -175,7 +180,13 @@ public final class SavedSenderCodec {
         String mdnsServiceName = asString(obj.get(KEY_MDNS_SERVICE_NAME));
         String lastIp = asString(obj.get(KEY_LAST_IP));
         int lastTcpPort = (int) asLong(obj.get(KEY_LAST_TCP_PORT), 0L);
+        if (lastTcpPort < 0 || lastTcpPort > 65535) {
+            lastTcpPort = 0;
+        }
         int lastTlsPort = (int) asLong(obj.get(KEY_LAST_TLS_PORT), 0L);
+        if (lastTlsPort < 0 || lastTlsPort > 65535) {
+            lastTlsPort = 0;
+        }
         String modeStr = asString(obj.get(KEY_MODE));
         SavedSender.Mode mode = parseMode(modeStr);
         long lastConnectedMs = asLong(obj.get(KEY_LAST_CONNECTED_MS), 0L);
@@ -225,6 +236,10 @@ public final class SavedSenderCodec {
             skipWhitespace();
             if (peek(']')) {
                 pos++;
+                skipWhitespace();
+                if (pos < input.length()) {
+                    throw new IllegalArgumentException("Trailing characters after JSON array at index " + pos);
+                }
                 return list;
             }
             while (true) {
@@ -239,6 +254,10 @@ public final class SavedSenderCodec {
                 } else {
                     throw new IllegalArgumentException("Expected ',' or ']' at index " + pos);
                 }
+            }
+            skipWhitespace();
+            if (pos < input.length()) {
+                throw new IllegalArgumentException("Trailing characters after JSON array at index " + pos);
             }
             return list;
         }

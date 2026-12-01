@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Discovers ADB-over-Wi-Fi TLS connect and pairing mDNS services via {@link NsdManager}, holding a
@@ -76,6 +77,8 @@ public final class WifiDiscoveryManager {
     private Executor api34CallbackExecutor;
     private boolean active;
     private boolean resolving;
+    private long generation;
+    private long currentResolveSeq;
 
     public WifiDiscoveryManager(@NonNull Context context) {
         Context appContext = context.getApplicationContext();
@@ -89,13 +92,14 @@ public final class WifiDiscoveryManager {
 
             this.listener = listener;
             this.active = true;
-            acquireMulticastLockLocked();
 
             if (nsdManager == null) {
                 Log.w(TAG, "NsdManager unavailable on this device");
                 postErrorLocked(SERVICE_TLS_CONNECT, NsdManager.FAILURE_INTERNAL_ERROR);
                 return;
             }
+
+            acquireMulticastLockLocked();
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 api34CallbackExecutor = mainHandler::post;
@@ -114,6 +118,8 @@ public final class WifiDiscoveryManager {
 
     private void stopDiscoveryLocked() {
         active = false;
+        generation++;
+        mainHandler.removeCallbacksAndMessages(null);
         listener = null;
         resolving = false;
         resolveQueue.clear();
@@ -147,12 +153,14 @@ public final class WifiDiscoveryManager {
         if (nsdManager == null) {
             return;
         }
+        final long gen = generation;
         NsdManager.DiscoveryListener dl = new NsdManager.DiscoveryListener() {
             @Override
             public void onStartDiscoveryFailed(String serviceType, int errorCode) {
                 Log.w(TAG, "onStartDiscoveryFailed type=" + serviceType + " code=" + errorCode);
                 synchronized (lock) {
-                    if (active) {
+                    discoveryListeners.remove(this);
+                    if (active && gen == generation) {
                         postErrorLocked(canonicalType, errorCode);
                     }
                 }
@@ -179,11 +187,11 @@ public final class WifiDiscoveryManager {
                     return;
                 }
                 synchronized (lock) {
-                    if (!active || nsdManager == null) {
+                    if (!active || gen != generation || nsdManager == null) {
                         return;
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        registerApi34ServiceCallbackLocked(canonicalType, serviceInfo);
+                        registerApi34ServiceCallbackLocked(canonicalType, serviceInfo, gen);
                     } else {
                         enqueuePre34ResolveLocked(canonicalType, serviceInfo);
                     }
@@ -197,6 +205,9 @@ public final class WifiDiscoveryManager {
                 }
                 String name = serviceInfo.getServiceName();
                 synchronized (lock) {
+                    if (!active || gen != generation) {
+                        return;
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                             && nsdManager != null) {
                         Object cb = activeInfoCallbacks.remove(serviceKey(canonicalType, name));
@@ -224,7 +235,8 @@ public final class WifiDiscoveryManager {
     @RequiresApi(34)
     private void registerApi34ServiceCallbackLocked(
             final String canonicalType,
-            final NsdServiceInfo serviceInfo) {
+            final NsdServiceInfo serviceInfo,
+            final long gen) {
         if (nsdManager == null || api34CallbackExecutor == null) {
             return;
         }
@@ -235,11 +247,12 @@ public final class WifiDiscoveryManager {
         }
 
         final String initialName = serviceInfo.getServiceName();
+        final AtomicReference<String> latestName = new AtomicReference<>(initialName);
         NsdManager.ServiceInfoCallback cb = Api34Helper.createCallback(new ServiceCallbackSink() {
             @Override
             public void onUpdated(NsdServiceInfo updated) {
                 synchronized (lock) {
-                    if (!active) {
+                    if (!active || gen != generation) {
                         return;
                     }
                 }
@@ -252,8 +265,12 @@ public final class WifiDiscoveryManager {
                     return;
                 }
                 synchronized (lock) {
-                    if (!active) {
+                    if (!active || gen != generation) {
                         return;
+                    }
+                    String previousName = latestName.getAndSet(name);
+                    if (previousName != null && !previousName.equals(name)) {
+                        removeServiceLocked(canonicalType, previousName);
                     }
                     upsertServiceLocked(canonicalType, new DiscoveredService(
                             name,
@@ -268,10 +285,15 @@ public final class WifiDiscoveryManager {
             @Override
             public void onLost() {
                 synchronized (lock) {
-                    if (!active) {
+                    if (!active || gen != generation) {
                         return;
                     }
-                    if (removeServiceLocked(canonicalType, initialName)) {
+                    String currentName = latestName.get();
+                    boolean removed = removeServiceLocked(canonicalType, currentName);
+                    if (!initialName.equals(currentName)) {
+                        removed |= removeServiceLocked(canonicalType, initialName);
+                    }
+                    if (removed) {
                         postSnapshotLocked();
                     }
                 }
@@ -281,7 +303,7 @@ public final class WifiDiscoveryManager {
             public void onRegistrationFailed(int errorCode) {
                 Log.w(TAG, "ServiceInfoCallback registration failed: " + errorCode);
                 synchronized (lock) {
-                    if (!active) {
+                    if (!active || gen != generation) {
                         return;
                     }
                     activeInfoCallbacks.remove(key);
@@ -312,6 +334,8 @@ public final class WifiDiscoveryManager {
         }
     }
 
+    private static final long PRE34_RESOLVE_TIMEOUT_MS = 8_000L;
+
     @SuppressWarnings("deprecation")
     private void resolveNextLocked() {
         if (!active || nsdManager == null || resolving) {
@@ -322,14 +346,28 @@ public final class WifiDiscoveryManager {
             return;
         }
         resolving = true;
+        final long gen = generation;
+        final long resolveToken = ++currentResolveSeq;
+        final Runnable timeoutRunnable = () -> {
+            synchronized (lock) {
+                if (!active || gen != generation || !resolving || resolveToken != currentResolveSeq) {
+                    return;
+                }
+                Log.w(TAG, "resolveService timed out for " + next.serviceInfo.getServiceName());
+                resolving = false;
+                resolveNextLocked();
+            }
+        };
+        mainHandler.postDelayed(timeoutRunnable, PRE34_RESOLVE_TIMEOUT_MS);
         try {
             nsdManager.resolveService(next.serviceInfo, new NsdManager.ResolveListener() {
                 @Override
                 public void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode) {
+                    mainHandler.removeCallbacks(timeoutRunnable);
                     Log.w(TAG, "resolveService failed (" + errorCode + ") for "
                             + next.serviceInfo.getServiceName());
                     synchronized (lock) {
-                        if (!active) {
+                        if (!active || gen != generation || resolveToken != currentResolveSeq) {
                             return;
                         }
                         resolving = false;
@@ -339,8 +377,9 @@ public final class WifiDiscoveryManager {
 
                 @Override
                 public void onServiceResolved(NsdServiceInfo resolvedInfo) {
+                    mainHandler.removeCallbacks(timeoutRunnable);
                     synchronized (lock) {
-                        if (!active) {
+                        if (!active || gen != generation || resolveToken != currentResolveSeq) {
                             return;
                         }
                         resolving = false;
@@ -354,7 +393,7 @@ public final class WifiDiscoveryManager {
                             ? resolvedInfo.getServiceName()
                             : next.serviceInfo.getServiceName();
                     synchronized (lock) {
-                        if (!active) {
+                        if (!active || gen != generation) {
                             return;
                         }
                         if (host != null && port > 0) {
@@ -371,6 +410,7 @@ public final class WifiDiscoveryManager {
                 }
             });
         } catch (IllegalArgumentException | IllegalStateException e) {
+            mainHandler.removeCallbacks(timeoutRunnable);
             Log.w(TAG, "resolveService threw for " + next.serviceInfo.getServiceName(), e);
             resolving = false;
             resolveNextLocked();
@@ -391,6 +431,7 @@ public final class WifiDiscoveryManager {
 
     private void postSnapshotLocked() {
         final Listener target = listener;
+        final long gen = generation;
         if (!active || target == null) {
             return;
         }
@@ -398,15 +439,30 @@ public final class WifiDiscoveryManager {
                 Collections.unmodifiableList(new ArrayList<>(connectServices.values()));
         final List<DiscoveredService> pairingSnapshot =
                 Collections.unmodifiableList(new ArrayList<>(pairingServices.values()));
-        mainHandler.post(() -> target.onServicesChanged(connectSnapshot, pairingSnapshot));
+        mainHandler.post(() -> {
+            synchronized (lock) {
+                if (!active || gen != generation || listener != target) {
+                    return;
+                }
+            }
+            target.onServicesChanged(connectSnapshot, pairingSnapshot);
+        });
     }
 
     private void postErrorLocked(final String serviceType, final int errorCode) {
         final Listener target = listener;
+        final long gen = generation;
         if (target == null) {
             return;
         }
-        mainHandler.post(() -> target.onDiscoveryError(serviceType, errorCode));
+        mainHandler.post(() -> {
+            synchronized (lock) {
+                if (!active || gen != generation || listener != target) {
+                    return;
+                }
+            }
+            target.onDiscoveryError(serviceType, errorCode);
+        });
     }
 
     private void acquireMulticastLockLocked() {

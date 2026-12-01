@@ -113,13 +113,27 @@ public final class ConnectionTarget implements Parcelable {
 
     protected ConnectionTarget(@NonNull Parcel in) {
         String typeName = in.readString();
-        this.type = typeName != null ? Type.valueOf(typeName) : Type.USB;
+        Type parsedType = Type.USB;
+        if (typeName != null) {
+            try {
+                parsedType = Type.valueOf(typeName);
+            } catch (IllegalArgumentException ignored) {}
+        }
+        this.type = parsedType;
         this.usbDevice = readUsbDevice(in);
         this.host = in.readString();
         this.port = in.readInt();
         this.savedSenderId = in.readString();
         this.displayName = in.readString();
         this.enableQuickReconnect = in.readInt() != 0;
+    }
+
+    public boolean isValid() {
+        if (type == Type.USB) {
+            return usbDevice != null;
+        } else {
+            return host != null && !host.trim().isEmpty() && port >= 1 && port <= 65535;
+        }
     }
 
     @SuppressWarnings("deprecation")

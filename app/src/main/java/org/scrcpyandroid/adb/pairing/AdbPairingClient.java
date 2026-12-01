@@ -62,6 +62,17 @@ public final class AdbPairingClient {
                                       @NonNull String pairingCode,
                                       @NonNull AdbCrypto crypto)
             throws IOException, GeneralSecurityException {
+        return pairBlockingInternal(host, port, pairingCode, crypto, new java.util.concurrent.atomic.AtomicBoolean(false), new java.util.concurrent.atomic.AtomicReference<>());
+    }
+
+    @Nullable
+    private static String pairBlockingInternal(@NonNull String host,
+                                               int port,
+                                               @NonNull String pairingCode,
+                                               @NonNull AdbCrypto crypto,
+                                               @NonNull java.util.concurrent.atomic.AtomicBoolean cancelled,
+                                               @NonNull java.util.concurrent.atomic.AtomicReference<Socket> activeSocket)
+            throws IOException, GeneralSecurityException {
         if (!isSupported()) {
             throw new GeneralSecurityException(
                     "ADB Wi-Fi pairing requires Android 12 (API 31) or higher on Host");
@@ -86,25 +97,40 @@ public final class AdbPairingClient {
         SSLContext sslContext = AdbKeyCert.createClientSslContext(keyPair, cert);
 
         Socket rawSocket = new Socket();
+        activeSocket.set(rawSocket);
         SSLSocket sslSocket = null;
+        byte[] ekm = null;
+        byte[] codeBytes = null;
+        byte[] password = null;
+        byte[] sharedSecret = null;
         try {
+            if (cancelled.get()) {
+                throw new IOException("Pairing cancelled");
+            }
             rawSocket.connect(new InetSocketAddress(validHost, port), CONNECT_TIMEOUT_MS);
             rawSocket.setSoTimeout(READ_TIMEOUT_MS);
             rawSocket.setTcpNoDelay(true);
 
+            if (cancelled.get()) {
+                throw new IOException("Pairing cancelled");
+            }
             sslSocket = (SSLSocket) sslContext.getSocketFactory()
                     .createSocket(rawSocket, validHost, port, true);
+            activeSocket.set(sslSocket);
             sslSocket.setEnabledProtocols(new String[] { "TLSv1.3" });
             sslSocket.setUseClientMode(true);
             sslSocket.startHandshake();
 
-            byte[] ekm = exportAdbKeyingMaterial(sslSocket);
+            if (cancelled.get()) {
+                throw new IOException("Pairing cancelled");
+            }
+            ekm = exportAdbKeyingMaterial(sslSocket);
             if (ekm == null || ekm.length != EKM_LENGTH) {
                 throw new GeneralSecurityException("Failed to export 64-byte TLS keying material");
             }
 
-            byte[] codeBytes = pairingCode.trim().getBytes(StandardCharsets.UTF_8);
-            byte[] password = new byte[codeBytes.length + ekm.length];
+            codeBytes = pairingCode.trim().getBytes(StandardCharsets.UTF_8);
+            password = new byte[codeBytes.length + ekm.length];
             System.arraycopy(codeBytes, 0, password, 0, codeBytes.length);
             System.arraycopy(ekm, 0, password, codeBytes.length, ekm.length);
 
@@ -114,6 +140,9 @@ public final class AdbPairingClient {
             InputStream in = sslSocket.getInputStream();
             OutputStream out = sslSocket.getOutputStream();
 
+            if (cancelled.get()) {
+                throw new IOException("Pairing cancelled");
+            }
             writePacket(out, PairingPacketHeader.TYPE_SPAKE2_MSG, ourSpakeMsg);
 
             PairingPacketHeader serverSpakeHeader = PairingPacketHeader.readFrom(in);
@@ -121,13 +150,16 @@ public final class AdbPairingClient {
                 throw new IOException("Expected SPAKE2_MSG packet, got type=" + serverSpakeHeader.type);
             }
             byte[] serverSpakeMsg = readFully(in, serverSpakeHeader.payloadSize);
-            byte[] sharedSecret = spake2.processMessage(serverSpakeMsg);
+            sharedSecret = spake2.processMessage(serverSpakeMsg);
 
             PairingCipher cipher = new PairingCipher(sharedSecret);
 
             byte[] ourPeerInfo = PeerInfo.encode(
                     PeerInfo.ADB_RSA_PUB_KEY, crypto.getAdbPublicKeyPayload());
             byte[] encryptedOurPeerInfo = cipher.encrypt(ourPeerInfo);
+            if (cancelled.get()) {
+                throw new IOException("Pairing cancelled");
+            }
             writePacket(out, PairingPacketHeader.TYPE_PEER_INFO, encryptedOurPeerInfo);
 
             PairingPacketHeader serverInfoHeader = PairingPacketHeader.readFrom(in);
@@ -142,6 +174,11 @@ public final class AdbPairingClient {
             }
             return null;
         } finally {
+            if (ekm != null) java.util.Arrays.fill(ekm, (byte) 0);
+            if (codeBytes != null) java.util.Arrays.fill(codeBytes, (byte) 0);
+            if (password != null) java.util.Arrays.fill(password, (byte) 0);
+            if (sharedSecret != null) java.util.Arrays.fill(sharedSecret, (byte) 0);
+
             if (sslSocket != null) {
                 try {
                     sslSocket.close();
@@ -157,21 +194,39 @@ public final class AdbPairingClient {
     }
 
     /** Runs {@link #pairBlocking} on a daemon worker thread. */
-    public static void pairAsync(@NonNull String host,
+    public static java.io.Closeable pairAsync(@NonNull String host,
                                  int port,
                                  @NonNull String pairingCode,
                                  @NonNull AdbCrypto crypto,
                                  @NonNull Callback callback) {
+        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicReference<Socket> activeSocket = new java.util.concurrent.atomic.AtomicReference<>();
+
         Thread thread = new Thread(() -> {
             try {
-                String guid = pairBlocking(host, port, pairingCode, crypto);
-                callback.onSuccess(guid);
+                String guid = pairBlockingInternal(host, port, pairingCode, crypto, cancelled, activeSocket);
+                if (!cancelled.get()) {
+                    callback.onSuccess(guid);
+                }
             } catch (Exception e) {
-                callback.onError(e);
+                if (!cancelled.get()) {
+                    callback.onError(e);
+                }
             }
         }, "adb-pairing");
         thread.setDaemon(true);
         thread.start();
+
+        return () -> {
+            if (cancelled.compareAndSet(false, true)) {
+                Socket sock = activeSocket.get();
+                if (sock != null) {
+                    try {
+                        sock.close();
+                    } catch (IOException ignored) {}
+                }
+            }
+        };
     }
 
     @RequiresApi(Build.VERSION_CODES.S)

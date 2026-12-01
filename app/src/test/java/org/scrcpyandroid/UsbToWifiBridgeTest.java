@@ -28,8 +28,18 @@ public class UsbToWifiBridgeTest {
 
         String rfc1918Output = ""
                 + "1: lo    inet 127.0.0.1/8 scope host\r\n"
-                + "5: dummy0    inet 10.0.0.15/24 scope global dummy0\r\n";
+                + "5: eth0    inet 10.0.0.15/24 scope global eth0\r\n";
         assertEquals("10.0.0.15", UsbToWifiBridge.parseWifiIpv4(rfc1918Output));
+    }
+
+    @Test
+    public void parseWifiIpv4ExcludesCellularTunAndDummy() {
+        String output = ""
+                + "1: lo    inet 127.0.0.1/8 scope host\r\n"
+                + "2: rmnet_data0    inet 10.64.4.15/28 scope global\r\n"
+                + "3: tun0    inet 10.8.0.2/24 scope global tun0\r\n"
+                + "4: dummy0    inet 10.0.0.15/24 scope global dummy0\r\n";
+        assertNull(UsbToWifiBridge.parseWifiIpv4(output));
     }
 
     @Test

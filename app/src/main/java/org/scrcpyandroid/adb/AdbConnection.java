@@ -41,6 +41,8 @@ public class AdbConnection implements Closeable {
 
     /** Details of the last background-thread failure, surfaced through connect(). */
     private volatile String lastError;
+    private volatile Throwable lastCause;
+    private boolean tlsUpgraded;
 
     public void setListener(Listener listener) {
         this.listener = listener;
@@ -211,6 +213,9 @@ public class AdbConnection implements Closeable {
 							break;
 
 						case AdbProtocol.CMD_AUTH:
+							if (conn.connected) {
+								break;
+							}
 
 							AdbMessage packet;
 
@@ -226,7 +231,7 @@ public class AdbConnection implements Closeable {
 									packet = AdbProtocol.generateAuth(AdbProtocol.AUTH_TYPE_RSA_PUBLIC,
                                             conn.crypto.getAdbPublicKeyPayload());
 									if (conn.listener != null) {
-										conn.listener.onDebug("ADB: enviando clave pública RSA");
+										conn.listener.onDebug("ADB: sending RSA public key");
 									}
 								}
 								else
@@ -236,24 +241,27 @@ public class AdbConnection implements Closeable {
                                             conn.crypto.signAdbTokenPayload(msg.getPayload()));
 									conn.sentSignature = true;
 									if (conn.listener != null) {
-										conn.listener.onDebug("ADB: enviando firma del token");
+										conn.listener.onDebug("ADB: sending token signature");
 									}
 								}
 
 								/* Write the AUTH reply */
 								conn.channel.writex(packet);
 								if (conn.listener != null) {
-									conn.listener.onDebug("ADB: respuesta AUTH enviada");
+									conn.listener.onDebug("ADB: AUTH response sent");
 								}
 							}
 							break;
 
 						case AdbProtocol.CMD_STLS:
-							if (!conn.connected && conn.sslContext != null
-									&& conn.channel instanceof TcpAdbChannel) {
+							if (!conn.connected && !conn.tlsUpgraded && conn.sslContext != null
+									&& conn.channel instanceof TcpAdbChannel
+									&& msg.getArg0() == AdbProtocol.STLS_VERSION
+									&& msg.getArg1() == 0 && msg.getPayloadLength() == 0) {
 								if (conn.listener != null) {
 									conn.listener.onDebug("ADB: upgrading transport to TLS (STLS)");
 								}
+								conn.tlsUpgraded = true;
 								conn.channel.writex(AdbProtocol.generateStls());
 								((TcpAdbChannel) conn.channel).upgradeToTls(
 										conn.sslContext.getSocketFactory(),
@@ -266,25 +274,32 @@ public class AdbConnection implements Closeable {
 								} catch (IOException ignored) {
 								}
 								throw new IOException("Unexpected STLS packet (connected="
-										+ conn.connected + ", tls=" + (conn.sslContext != null) + ")");
+										+ conn.connected + ", tlsUpgraded=" + conn.tlsUpgraded + ", tls=" + (conn.sslContext != null) + ")");
 							}
 							break;
 
 						case AdbProtocol.CMD_CNXN:
-							android.util.Log.i("ScrcpyUSB", "ADB CNXN received");
-							synchronized (conn) {
-								/* We need to store the max data size */
-								conn.maxData = msg.getArg1();
-								byte[] payload = msg.getPayload();
-								if (payload != null) {
-									conn.deviceBanner = new String(payload, "UTF-8").trim();
-								}
-
-								/* Mark us as connected and unwait anyone waiting on the connection */
-								conn.connected = true;
-								conn.notifyAll();
+							if (conn.connected) {
+								break;
 							}
-							if (conn.listener != null) {
+							logInfo("ADB CNXN received");
+							boolean firstConnect;
+							synchronized (conn) {
+								firstConnect = !conn.connected;
+								if (firstConnect) {
+									/* We need to store the max data size */
+									conn.maxData = msg.getArg1();
+									byte[] payload = msg.getPayload();
+									if (payload != null) {
+										conn.deviceBanner = new String(payload, "UTF-8").trim();
+									}
+
+									/* Mark us as connected and unwait anyone waiting on the connection */
+									conn.connected = true;
+									conn.notifyAll();
+								}
+							}
+							if (firstConnect && conn.listener != null) {
 								conn.listener.onConnected(conn.deviceBanner);
 							}
 							break;
@@ -296,13 +311,14 @@ public class AdbConnection implements Closeable {
 					} catch (Exception e) {
 						/* The cleanup is taken care of by a combination of this thread
 						 * and close() */
-                        android.util.Log.e("ScrcpyUSB", "ADB thread failed", e);
+                        logError("ADB thread failed", e);
                         StringBuilder details = new StringBuilder(String.valueOf(e));
                         StackTraceElement[] trace = e.getStackTrace();
                         if (trace.length > 0) {
                             details.append(" @ ").append(trace[0].toString());
                         }
                         conn.lastError = details.toString();
+                        conn.lastCause = e;
                         if (conn.listener != null) {
                             conn.listener.onError(details.toString());
                         }
@@ -340,7 +356,7 @@ public class AdbConnection implements Closeable {
 			}
 
 			if (!connected) {
-				throw new IOException(connectionFailure());
+				throw new IOException(connectionFailure(), lastCause);
 			}
 		}
 
@@ -359,7 +375,7 @@ public class AdbConnection implements Closeable {
 			throw new IllegalStateException("Already connected");
 
 		/* Write the CONNECT packet */
-		android.util.Log.i("ScrcpyUSB", "Sending ADB CNXN, maxdata=" + AdbProtocol.CONNECT_MAXDATA);
+		logInfo("Sending ADB CNXN, maxdata=" + AdbProtocol.CONNECT_MAXDATA);
 		channel.writex(AdbProtocol.generateConnect());
 
 		/* Start the connection thread to respond to the peer */
@@ -373,13 +389,29 @@ public class AdbConnection implements Closeable {
 			}
 
 			if (!connected) {
-				throw new IOException(connectionFailure());
+				throw new IOException(connectionFailure(), lastCause);
 			}
 		}
 	}
 
     private String connectionFailure() {
         return lastError == null ? "Connection failed" : "Connection failed: " + lastError;
+    }
+
+    private static void logInfo(String message) {
+        try {
+            android.util.Log.i("ScrcpyUSB", message);
+        } catch (RuntimeException ignored) {
+            // Bare JVM unit test without Android Log stub.
+        }
+    }
+
+    private static void logError(String message, Throwable error) {
+        try {
+            android.util.Log.e("ScrcpyUSB", message, error);
+        } catch (RuntimeException ignored) {
+            // Bare JVM unit test without Android Log stub.
+        }
     }
 
 	/**
@@ -411,7 +443,7 @@ public class AdbConnection implements Closeable {
 			}
 
 			if (!connected) {
-				throw new IOException(connectionFailure());
+				throw new IOException(connectionFailure(), lastCause);
 			}
 		}
 

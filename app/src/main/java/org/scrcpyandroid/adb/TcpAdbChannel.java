@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
@@ -18,6 +19,7 @@ public final class TcpAdbChannel implements AdbChannel {
     private volatile SSLSocket sslSocket;
     private final Object readLock = new Object();
     private final Object writeLock = new Object();
+    private final AtomicBoolean closed = new AtomicBoolean(false);
 
     public TcpAdbChannel(Socket socket) throws IOException {
         this.socket = socket;
@@ -26,14 +28,31 @@ public final class TcpAdbChannel implements AdbChannel {
         this.output = new BufferedOutputStream(socket.getOutputStream(), 32 * 1024);
     }
 
+    public void setSoTimeout(int timeoutMs) throws IOException {
+        if (this.sslSocket != null) {
+            this.sslSocket.setSoTimeout(timeoutMs);
+        } else {
+            this.socket.setSoTimeout(timeoutMs);
+        }
+    }
+
     /**
      * Upgrades the underlying TCP socket in-place to TLS 1.3 and swaps the channel streams.
      */
     public void upgradeToTls(SSLSocketFactory factory, String host, int port) throws IOException {
         synchronized (readLock) {
             synchronized (writeLock) {
+                if (closed.get()) {
+                    throw new IOException("Channel closed");
+                }
                 SSLSocket ssl = (SSLSocket) factory.createSocket(socket, host, port, true);
                 this.sslSocket = ssl;
+                if (closed.get()) {
+                    try {
+                        ssl.close();
+                    } catch (IOException ignored) {}
+                    throw new IOException("Channel closed");
+                }
                 String[] supported = ssl.getSupportedProtocols();
                 if (supported != null) {
                     for (String protocol : supported) {
@@ -81,6 +100,9 @@ public final class TcpAdbChannel implements AdbChannel {
 
     @Override
     public void close() throws IOException {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
         SSLSocket ssl = this.sslSocket;
         if (ssl != null) {
             try {

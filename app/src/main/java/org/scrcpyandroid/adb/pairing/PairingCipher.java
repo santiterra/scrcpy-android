@@ -37,11 +37,15 @@ public final class PairingCipher {
                 HKDF_INFO.getBytes(StandardCharsets.UTF_8),
                 KEY_LENGTH_BYTES);
         this.aesKey = new SecretKeySpec(keyBytes, "AES");
+        Arrays.fill(keyBytes, (byte) 0);
     }
 
     /** Encrypts {@code plaintext} using the next monotonic little-endian 64-bit nonce. */
     @NonNull
     public synchronized byte[] encrypt(@NonNull byte[] plaintext) throws GeneralSecurityException {
+        if (encSeq == Long.MAX_VALUE) {
+            throw new GeneralSecurityException("Sequence number overflow");
+        }
         byte[] nonce = buildNonce(encSeq++);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, aesKey, new GCMParameterSpec(TAG_LENGTH_BITS, nonce));
@@ -51,6 +55,9 @@ public final class PairingCipher {
     /** Decrypts {@code ciphertext} using the next expected monotonic little-endian 64-bit nonce. */
     @NonNull
     public synchronized byte[] decrypt(@NonNull byte[] ciphertext) throws GeneralSecurityException {
+        if (decSeq == Long.MAX_VALUE) {
+            throw new GeneralSecurityException("Sequence number overflow");
+        }
         byte[] nonce = buildNonce(decSeq++);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, aesKey, new GCMParameterSpec(TAG_LENGTH_BITS, nonce));
@@ -86,6 +93,7 @@ public final class PairingCipher {
             offset += copy;
         }
         Arrays.fill(prk, (byte) 0);
+        Arrays.fill(t, (byte) 0);
         return okm;
     }
 }

@@ -104,31 +104,24 @@ public class WifiHeroView extends BaseHeroView {
 
     private void applyStateProperties(@NonNull State newState) {
         this.state = newState;
-        int cdRes;
         switch (newState) {
             case PAIRING:
                 accentColor = warningColor;
-                cdRes = R.string.wifi_hero_cd_pairing;
                 break;
             case CONNECTING:
                 accentColor = connectingColor;
-                cdRes = R.string.wifi_hero_cd_connecting;
                 break;
             case CONNECTED:
                 accentColor = connectedColor;
-                cdRes = R.string.wifi_hero_cd_connected;
                 break;
             case ERROR:
                 accentColor = errorColor;
-                cdRes = R.string.wifi_hero_cd_error;
                 break;
             case SEARCHING:
             default:
                 accentColor = disconnectedColor;
-                cdRes = R.string.wifi_hero_cd_searching;
                 break;
         }
-        setContentDescription(getContext().getString(cdRes));
     }
 
     @Override

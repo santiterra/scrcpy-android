@@ -68,4 +68,29 @@ public class PairingPacketTest {
         assertEquals(PeerInfo.ADB_DEVICE_GUID, peerInfo.type);
         assertEquals(guid, peerInfo.dataAsString());
     }
+
+    @Test
+    public void peerInfoRsaPubKeyAndOversizedRejection() {
+        byte[] rsaKey = new byte[100];
+        byte[] record = PeerInfo.encode(PeerInfo.ADB_RSA_PUB_KEY, rsaKey);
+        assertEquals(PeerInfo.ADB_RSA_PUB_KEY, record[0]);
+
+        PeerInfo decoded = PeerInfo.decode(record);
+        assertEquals(PeerInfo.ADB_RSA_PUB_KEY, decoded.type);
+
+        try {
+            new PeerInfo(PeerInfo.ADB_DEVICE_GUID, new byte[10]);
+            fail();
+        } catch (IllegalArgumentException expected) {}
+    }
+
+    @Test
+    public void pairingPacketHeaderReadFromThrowsEofOnTruncated() {
+        byte[] truncated = new byte[2];
+        ByteArrayInputStream in = new ByteArrayInputStream(truncated);
+        try {
+            PairingPacketHeader.readFrom(in);
+            fail();
+        } catch (Exception expected) {}
+    }
 }

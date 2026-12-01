@@ -61,6 +61,12 @@ public final class UsbToWifiBridge {
                 adb = AdbConnection.create(channel, crypto);
                 adb.connect();
 
+                String banner = adb.getDeviceBanner();
+                String resolvedDeviceName = parseProductModel(banner);
+                if (resolvedDeviceName == null || resolvedDeviceName.isEmpty()) {
+                    resolvedDeviceName = deviceName;
+                }
+
                 String addrOutput = readStreamFully(adb, CMD_IP_ADDR);
                 String senderIp = parseWifiIpv4(addrOutput);
                 if (senderIp == null) {
@@ -74,10 +80,11 @@ public final class UsbToWifiBridge {
                     return;
                 }
 
+                String finalResolvedDeviceName = resolvedDeviceName;
                 mainHandler.post(() -> callback.onSuccess(
                         senderIp,
                         SubnetScanner.DEFAULT_TCP_PORT,
-                        deviceName));
+                        finalResolvedDeviceName));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 postError(mainHandler, callback, "Interrupted");
@@ -106,8 +113,8 @@ public final class UsbToWifiBridge {
     }
 
     /**
-     * Parses {@code ip -4 -o addr show scope global} output, preferring {@code wlan*} then
-     * {@code swlan*} interfaces and falling back to any non-loopback RFC1918 IPv4 address.
+     * Parses {@code ip -4 -o addr show scope global} output, prioritizing interfaces in order:
+     * {@code wlan*} > {@code swlan*} > {@code ap*} / {@code softap*} > {@code eth*} > non-excluded RFC1918 fallback.
      */
     @Nullable
     public static String parseWifiIpv4(@Nullable String shellOutput) {
@@ -116,6 +123,8 @@ public final class UsbToWifiBridge {
         }
         String firstWlan = null;
         String firstSwlan = null;
+        String firstAp = null;
+        String firstEth = null;
         String fallbackRfc1918 = null;
 
         String[] lines = shellOutput.split("\\r?\\n");
@@ -143,8 +152,16 @@ public final class UsbToWifiBridge {
                     firstSwlan = ipv4;
                     continue;
                 }
+                if ((lowerIf.startsWith("ap") || lowerIf.startsWith("softap")) && firstAp == null) {
+                    firstAp = ipv4;
+                    continue;
+                }
+                if (lowerIf.startsWith("eth") && firstEth == null) {
+                    firstEth = ipv4;
+                    continue;
+                }
             }
-            if (fallbackRfc1918 == null && isRfc1918(octets)) {
+            if (fallbackRfc1918 == null && !isExcludedFallbackInterface(ifName) && isRfc1918(octets)) {
                 fallbackRfc1918 = ipv4;
             }
         }
@@ -155,7 +172,29 @@ public final class UsbToWifiBridge {
         if (firstSwlan != null) {
             return firstSwlan;
         }
+        if (firstAp != null) {
+            return firstAp;
+        }
+        if (firstEth != null) {
+            return firstEth;
+        }
         return fallbackRfc1918;
+    }
+
+    private static boolean isExcludedFallbackInterface(@Nullable String ifName) {
+        if (ifName == null) {
+            return true;
+        }
+        String lower = ifName.toLowerCase(Locale.ROOT);
+        return lower.equals("lo")
+                || lower.startsWith("rmnet")
+                || lower.startsWith("ccmni")
+                || lower.startsWith("tun")
+                || lower.startsWith("tap")
+                || lower.startsWith("ppp")
+                || lower.startsWith("clat")
+                || lower.startsWith("v4-")
+                || lower.startsWith("dummy");
     }
 
     @Nullable
@@ -193,6 +232,36 @@ public final class UsbToWifiBridge {
         return octets[0] == 192 && octets[1] == 168;
     }
 
+    @Nullable
+    private static String parseProductModel(@Nullable String banner) {
+        if (banner == null || banner.isEmpty()) {
+            return null;
+        }
+        // Banner format often contains "ro.product.model=..." or similar properties
+        String[] parts = banner.split(";");
+        for (String part : parts) {
+            String[] kv = part.split("=", 2);
+            if (kv.length == 2 && "ro.product.model".equals(kv[0].trim())) {
+                String val = kv[1].trim();
+                if (!val.isEmpty()) {
+                    return val;
+                }
+            }
+        }
+        // Also check line by line
+        String[] lines = banner.split("\\r?\\n");
+        for (String line : lines) {
+            String[] kv = line.split("=", 2);
+            if (kv.length == 2 && "ro.product.model".equals(kv[0].trim())) {
+                String val = kv[1].trim();
+                if (!val.isEmpty()) {
+                    return val;
+                }
+            }
+        }
+        return null;
+    }
+
     private static String readStreamFully(AdbConnection adb, String destination)
             throws IOException, InterruptedException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -202,6 +271,9 @@ public final class UsbToWifiBridge {
                     byte[] chunk = stream.read();
                     out.write(chunk);
                 } catch (IOException eof) {
+                    if (!adb.isConnected() && out.size() == 0) {
+                        throw eof;
+                    }
                     break;
                 }
             }

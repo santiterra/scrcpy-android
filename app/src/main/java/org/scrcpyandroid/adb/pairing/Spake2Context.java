@@ -69,7 +69,9 @@ public final class Spake2Context {
         this.role = role;
         MessageDigest sha512 = MessageDigest.getInstance("SHA-512");
         this.passwordHash = sha512.digest(password);
-        this.passwordScalar = SCALAR_OPS.reduce(Arrays.copyOf(this.passwordHash, this.passwordHash.length));
+        byte[] tempHash = Arrays.copyOf(this.passwordHash, this.passwordHash.length);
+        this.passwordScalar = SCALAR_OPS.reduce(tempHash);
+        Arrays.fill(tempHash, (byte) 0);
     }
 
     /** Generates this party's 32-byte SPAKE2 public share ({@code x*B + w*M/N}). */
@@ -124,6 +126,23 @@ public final class Spake2Context {
         // Multiply by cofactor h = 8 * privateKey (matching BoringSSL spake25519.c SPAKE2_process_msg).
         GroupElement sharedPoint = unmaskedPrecomp.scalarMultiply(privateKey);
         byte[] sharedK = sharedPoint.toByteArray();
+
+        if (sharedK.length == 32 && sharedK[0] == 1) {
+            boolean allZero = true;
+            for (int i = 1; i < 32; i++) {
+                if (sharedK[i] != 0) {
+                    allZero = false;
+                    break;
+                }
+            }
+            if (allZero) {
+                Arrays.fill(privateKey, (byte) 0);
+                Arrays.fill(passwordScalar, (byte) 0);
+                Arrays.fill(passwordHash, (byte) 0);
+                Arrays.fill(sharedK, (byte) 0);
+                throw new GeneralSecurityException("Invalid SPAKE2 shared point (identity)");
+            }
+        }
 
         byte[] clientMsg = (role == Role.CLIENT) ? myMsg : peerMsg;
         byte[] serverMsg = (role == Role.CLIENT) ? peerMsg : myMsg;

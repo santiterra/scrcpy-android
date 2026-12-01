@@ -135,6 +135,7 @@
                                 android:id="@+id/hero_chip_text"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:accessibilityLiveRegion="polite"
                                 android:text="@string/hero_chip_searching"
                                 android:textAppearance="?attr/textAppearanceLabelSmall"
                                 android:textStyle="bold" />
@@ -149,8 +150,8 @@
                         android:accessibilityLiveRegion="polite"
                         android:ellipsize="end"
                         android:lineSpacingExtra="2dp"
-                        android:lines="3"
                         android:maxLines="3"
+                        android:minLines="2"
                         android:text="@string/usb_searching"
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         android:textColor="?attr/colorOnSurfaceVariant" />
@@ -222,7 +223,7 @@
                             android:layout_height="match_parent"
                             android:layout_gravity="center"
                             android:importantForAccessibility="no"
-                            android:minHeight="120dp" />
+                            android:minHeight="88dp" />
 
                         <org.scrcpyandroid.ui.WifiHeroView
                             android:id="@+id/wifi_hero"
@@ -230,7 +231,7 @@
                             android:layout_height="match_parent"
                             android:layout_gravity="center"
                             android:importantForAccessibility="no"
-                            android:minHeight="120dp"
+                            android:minHeight="88dp"
                             android:visibility="gone" />
                     </FrameLayout>
 

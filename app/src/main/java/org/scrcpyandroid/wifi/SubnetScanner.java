@@ -114,7 +114,7 @@ public final class SubnetScanner {
                 @NonNull Network network,
                 int requiredTransport) {
             NetworkCapabilities caps = cm.getNetworkCapabilities(network);
-            if (caps == null || !caps.hasTransport(requiredTransport)) {
+            if (caps == null || !caps.hasTransport(requiredTransport) || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
                 return null;
             }
             LinkProperties lp = cm.getLinkProperties(network);

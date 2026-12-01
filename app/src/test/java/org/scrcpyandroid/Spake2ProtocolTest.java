@@ -73,4 +73,31 @@ public class Spake2ProtocolTest {
         org.junit.Assert.assertEquals(64, clientKey.length);
         assertArrayEquals(clientKey, serverKey);
     }
+
+    @Test
+    public void spake2RejectsZeroSharedPointWhenPeerSendsPureMask() throws Exception {
+        byte[] password = "password".getBytes(StandardCharsets.UTF_8);
+        Spake2Context client = new Spake2Context(Spake2Context.Role.CLIENT, password);
+        client.generateMessage();
+
+        // Construct peerMsg = w * N (which makes unmasked = peerMsg - w*N = identity -> sharedK = identity)
+        net.i2p.crypto.eddsa.spec.EdDSANamedCurveSpec spec =
+                net.i2p.crypto.eddsa.spec.EdDSANamedCurveTable.getByName(
+                        net.i2p.crypto.eddsa.spec.EdDSANamedCurveTable.ED_25519);
+        byte[] hash = java.security.MessageDigest.getInstance("SHA-512").digest(password);
+        byte[] w = spec.getScalarOps().reduce(hash);
+        byte[] nBytes = new byte[32];
+        String nHex = "10e3df0ae37d8e7a99b5fe74b44672103dbddcbd06af680d71329a11693bc778";
+        for (int i = 0; i < 32; i++) {
+            nBytes[i] = (byte) Integer.parseInt(nHex.substring(i * 2, i * 2 + 2), 16);
+        }
+        byte[] pureMask = spec.getCurve().createPoint(nBytes, true).scalarMultiply(w).toByteArray();
+
+        try {
+            client.processMessage(pureMask);
+            fail("Expected GeneralSecurityException for identity shared point");
+        } catch (java.security.GeneralSecurityException expected) {
+            // Expected
+        }
+    }
 }

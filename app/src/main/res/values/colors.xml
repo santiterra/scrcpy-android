@@ -11,9 +11,9 @@
 
     <color name="status_connected">#1B7A47</color>
     <color name="status_connecting">#006E62</color>
-    <color name="status_warning">#B44B00</color>
+    <color name="status_warning">#9E4000</color>
     <color name="status_error">#BA1A1A</color>
-    <color name="status_disconnected">#666666</color>
+    <color name="status_disconnected">#595959</color>
 
     <color name="hero_cable_idle">#CBD1DB</color>
     <color name="hero_chip_bg_idle">#1F666666</color>

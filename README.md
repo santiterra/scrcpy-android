@@ -32,13 +32,13 @@
 1. Connect via **USB OTG** (enable **USB debugging**, connect cable, accept prompts) or **Wi-Fi** (pair via wireless debugging or use quick reconnect / saved senders / manual IP).
 2. Open **scrcpy Android** on the **Host**, select connection mode (`USB` or `Wi-Fi`), and tap **Start mirroring**. To exit, open **≡**, Exit.
 
-From the **Settings (⚙)** icon you can configure resolution, bitrate (`4 / 8 / 16 Mbps`), keep Sender awake, gamepad calibration, theme, and language.
+From the **Settings (⚙)** icon you can configure resolution, bitrate (`4 / 8 / 16 Mbps`), stream audio, keep Sender awake, quick reconnect, gamepad calibration, theme, and language.
 
 ## Build
 
 ```bash
 ./gradlew assembleDebug
-# or release build (without the debug INTERNET permission)
+# or release build
 ./gradlew assembleRelease
 ```
 

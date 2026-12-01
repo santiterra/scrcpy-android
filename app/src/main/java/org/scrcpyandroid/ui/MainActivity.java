@@ -21,6 +21,7 @@ import android.text.method.ScrollingMovementMethod;
 import android.view.InputDevice;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
@@ -66,6 +67,7 @@ import org.scrcpyandroid.wifi.WifiDiscoveryManager;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends AppCompatActivity {
@@ -81,6 +83,10 @@ public class MainActivity extends AppCompatActivity {
     private UsbAdb.DeviceInfo selected;
     private boolean pendingStart;
     private UsbDevice pendingDevice;
+    private boolean usbBridgeBusy;
+    private final AtomicBoolean pairingProbeRunning = new AtomicBoolean(false);
+    @Nullable
+    private android.net.ConnectivityManager.NetworkCallback networkCallback;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private MaterialButtonToggleGroup modeToggle;
@@ -194,52 +200,46 @@ public class MainActivity extends AppCompatActivity {
     private final Runnable pairingProbeRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!wifiMode || !activityStarted
-                    || (pairingServices.isEmpty() && connectServices.isEmpty())) {
+            if (!wifiMode || !activityStarted || pairingServices.isEmpty()) {
+                return;
+            }
+            if (!pairingProbeRunning.compareAndSet(false, true)) {
                 return;
             }
             final List<DiscoveredService> pairingSnap = new ArrayList<>(pairingServices);
-            final List<DiscoveredService> connectSnap = new ArrayList<>(connectServices);
             Thread probeThread = new Thread(() -> {
-                List<DiscoveredService> alivePairing = new ArrayList<>();
+                Set<String> deadAddresses = new java.util.HashSet<>();
                 for (DiscoveredService svc : pairingSnap) {
-                    if (WifiConnector.probeTcpPort(svc.host, svc.port, 800)) {
-                        alivePairing.add(svc);
+                    if (!WifiConnector.probeTcpPort(svc.host, svc.port, 800)) {
+                        deadAddresses.add(svc.address());
                     }
                 }
-                List<DiscoveredService> aliveConnect = new ArrayList<>();
-                for (DiscoveredService svc : connectSnap) {
-                    if (WifiConnector.probeTcpPort(svc.host, svc.port, 800)) {
-                        aliveConnect.add(svc);
+                runOnUiThread(() -> {
+                    pairingProbeRunning.set(false);
+                    if (!wifiMode || !activityStarted || isFinishing() || isDestroyed()) {
+                        return;
                     }
-                }
-                if (alivePairing.size() != pairingSnap.size()
-                        || aliveConnect.size() != connectSnap.size()) {
-                    runOnUiThread(() -> {
-                        if (!wifiMode || !activityStarted || isFinishing() || isDestroyed()) {
-                            return;
+                    if (!deadAddresses.isEmpty()) {
+                        List<DiscoveredService> updated = new ArrayList<>();
+                        for (DiscoveredService svc : pairingServices) {
+                            if (!deadAddresses.contains(svc.address())) {
+                                updated.add(svc);
+                            }
                         }
-                        pairingServices = alivePairing;
-                        connectServices = aliveConnect;
-                        if (aliveConnect.isEmpty() && selectedConnectService != null) {
-                            selectedConnectService = null;
-                            selectedSavedSender = null;
-                            suppressAutoSelectSaved = true;
-                        }
-                        if (alivePairing.isEmpty() && aliveConnect.isEmpty()) {
-                            stopWifiDiscovery();
-                            startWifiDiscoveryIfNeeded();
-                        }
+                        pairingServices = updated;
                         refreshWifiUi();
                         if (refreshSheetCallback != null) {
                             refreshSheetCallback.run();
                         }
-                    });
-                }
-            }, "scrcpy-wifi-probe");
+                    }
+                    if (!pairingServices.isEmpty()) {
+                        handler.removeCallbacks(this);
+                        handler.postDelayed(this, PAIRING_PROBE_INTERVAL_MS);
+                    }
+                });
+            }, "scrcpy-pairing-probe");
             probeThread.setDaemon(true);
             probeThread.start();
-            handler.postDelayed(this, PAIRING_PROBE_INTERVAL_MS);
         }
     };
 
@@ -248,7 +248,7 @@ public class MainActivity extends AppCompatActivity {
         public void onServicesChanged(
                 @NonNull List<DiscoveredService> connect,
                 @NonNull List<DiscoveredService> pairing) {
-            if (isFinishing() || isDestroyed()) {
+            if (!discoveryRunning || !activityStarted || isFinishing() || isDestroyed()) {
                 return;
             }
             connectServices = new ArrayList<>(connect);
@@ -257,8 +257,7 @@ public class MainActivity extends AppCompatActivity {
                 suppressAutoSelectSaved = false;
             }
             handler.removeCallbacks(pairingProbeRunnable);
-            if (wifiMode && activityStarted
-                    && (!pairingServices.isEmpty() || !connectServices.isEmpty())) {
+            if (wifiMode && activityStarted && !pairingServices.isEmpty()) {
                 handler.postDelayed(pairingProbeRunnable, PAIRING_PROBE_INTERVAL_MS);
             }
             if (wifiMode) {
@@ -288,6 +287,16 @@ public class MainActivity extends AppCompatActivity {
         inputManager = (InputManager) getSystemService(INPUT_SERVICE);
         savedSendersStore = new SavedSendersStore(this);
         wifiDiscoveryManager = new WifiDiscoveryManager(this);
+
+        if (savedInstanceState != null) {
+            String savedSenderId = savedInstanceState.getString("selected_saved_sender_id");
+            if (savedSenderId != null && !savedSenderId.isEmpty()) {
+                selectedSavedSender = savedSendersStore.findById(savedSenderId);
+            }
+            selectedManualHost = savedInstanceState.getString("selected_manual_host");
+            selectedManualPort = savedInstanceState.getInt("selected_manual_port", 0);
+            wifiErrorMessageRes = savedInstanceState.getInt("wifi_error_message_res", 0);
+        }
 
         modeToggle = findViewById(R.id.mode_toggle);
         heroCard = findViewById(R.id.hero_card);
@@ -368,14 +377,8 @@ public class MainActivity extends AppCompatActivity {
         if (summaryWifiSenderRow != null) {
             summaryWifiSenderRow.setOnClickListener(v -> showWifiSenderSheet());
         }
-        if (summaryWifiSender != null) {
-            summaryWifiSender.setOnClickListener(v -> showWifiSenderSheet());
-        }
         if (summaryWifiQuickReconnectRow != null) {
             summaryWifiQuickReconnectRow.setOnClickListener(v -> toggleQuickReconnect());
-        }
-        if (summaryWifiQuickReconnect != null) {
-            summaryWifiQuickReconnect.setOnClickListener(v -> toggleQuickReconnect());
         }
 
         quickBitrateButton.setOnClickListener(v -> cycleBitrate());
@@ -416,11 +419,56 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("selected_saved_sender_id",
+                selectedSavedSender != null ? selectedSavedSender.id : null);
+        outState.putString("selected_manual_host", selectedManualHost);
+        outState.putInt("selected_manual_port", selectedManualPort);
+        outState.putInt("wifi_error_message_res", wifiErrorMessageRes);
+    }
+
+    @Override
     protected void onStart() {
         super.onStart();
         activityStarted = true;
         if (inputManager != null) {
             inputManager.registerInputDeviceListener(gamepadListener, handler);
+        }
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm != null) {
+                networkCallback = new android.net.ConnectivityManager.NetworkCallback() {
+                    @Override
+                    public void onAvailable(@NonNull android.net.Network network) {
+                        postWifiRefresh();
+                    }
+
+                    @Override
+                    public void onLost(@NonNull android.net.Network network) {
+                        postWifiRefresh();
+                    }
+
+                    @Override
+                    public void onLinkPropertiesChanged(@NonNull android.net.Network network, @NonNull android.net.LinkProperties linkProperties) {
+                        postWifiRefresh();
+                    }
+
+                    private void postWifiRefresh() {
+                        runOnUiThread(() -> {
+                            if (wifiMode && activityStarted && !isFinishing() && !isDestroyed()) {
+                                refreshWifiUi();
+                            }
+                        });
+                    }
+                };
+                android.net.NetworkRequest request = new android.net.NetworkRequest.Builder()
+                        .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                        .addTransportType(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+                        .build();
+                cm.registerNetworkCallback(request, networkCallback);
+            }
+        } catch (Exception ignored) {
         }
         if (wifiMode) {
             startWifiDiscoveryIfNeeded();
@@ -449,6 +497,16 @@ public class MainActivity extends AppCompatActivity {
         super.onStop();
         if (inputManager != null) {
             inputManager.unregisterInputDeviceListener(gamepadListener);
+        }
+        if (networkCallback != null) {
+            try {
+                android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm != null) {
+                    cm.unregisterNetworkCallback(networkCallback);
+                }
+            } catch (IllegalArgumentException ignored) {
+            }
+            networkCallback = null;
         }
         cancelPendingWifiConnect();
         stopWifiDiscovery();
@@ -602,6 +660,11 @@ public class MainActivity extends AppCompatActivity {
         if (summaryPads != null) {
             summaryPads.setText(getString(R.string.summary_pads_count, count));
         }
+        View quickGamepadsButton = findViewById(R.id.button_quick_gamepads);
+        if (quickGamepadsButton != null) {
+            quickGamepadsButton.setContentDescription(
+                    getString(R.string.summary_gamepads) + ": " + getString(R.string.summary_pads_count, count));
+        }
     }
 
     private void showStatus(int resId) {
@@ -677,10 +740,10 @@ public class MainActivity extends AppCompatActivity {
             startButton.setEnabled(false);
             startButton.setText(R.string.start_mirror);
         } else if (state == UsbHeroView.State.FOUND) {
-            startButton.setEnabled(true);
+            startButton.setEnabled(!usbBridgeBusy);
             startButton.setText(R.string.button_permission);
         } else {
-            startButton.setEnabled(true);
+            startButton.setEnabled(!usbBridgeBusy);
             startButton.setText(R.string.start_mirror);
         }
         applyStartButtonTone(false);
@@ -704,6 +767,7 @@ public class MainActivity extends AppCompatActivity {
                 applyHeroStyle(UsbHeroView.State.IDLE, R.color.status_disconnected,
                         R.string.hero_chip_searching, R.string.step2_title);
                 switchWifiButton.setVisibility(View.INVISIBLE);
+                switchWifiButton.setEnabled(!usbBridgeBusy);
             }
             return;
         }
@@ -716,6 +780,7 @@ public class MainActivity extends AppCompatActivity {
                 applyHeroStyle(UsbHeroView.State.IDLE, R.color.status_disconnected,
                         R.string.hero_chip_searching, R.string.step2_title);
                 switchWifiButton.setVisibility(View.INVISIBLE);
+                switchWifiButton.setEnabled(!usbBridgeBusy);
             }
             return;
         }
@@ -733,11 +798,13 @@ public class MainActivity extends AppCompatActivity {
             applyHeroStyle(UsbHeroView.State.READY, R.color.status_connected,
                     R.string.hero_chip_connected, R.string.hero_title_ready);
             switchWifiButton.setVisibility(View.VISIBLE);
+            switchWifiButton.setEnabled(!usbBridgeBusy);
         } else {
             usbStatus.setText(getString(R.string.usb_found_detail, name));
             applyHeroStyle(UsbHeroView.State.FOUND, R.color.status_warning,
                     R.string.hero_chip_permission, R.string.hero_title_found);
             switchWifiButton.setVisibility(View.INVISIBLE);
+            switchWifiButton.setEnabled(!usbBridgeBusy);
         }
     }
 
@@ -751,19 +818,30 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         dismissActiveDialogs();
-        activeDialog = new MaterialAlertDialogBuilder(this)
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.switch_wifi_dialog_title)
                 .setMessage(R.string.switch_wifi_dialog_msg)
                 .setPositiveButton(R.string.switch_wifi_confirm, (d, w) -> performSwitchToWifi())
                 .setNegativeButton(R.string.cancel, null)
-                .show();
+                .create();
+        activeDialog = dialog;
+        dialog.setOnDismissListener(d -> {
+            if (activeDialog == dialog) {
+                activeDialog = null;
+            }
+        });
+        dialog.show();
     }
 
     private void performSwitchToWifi() {
-        if (selected == null || usbManager == null || !usbManager.hasPermission(selected.device)) {
+        if (usbBridgeBusy || selected == null || usbManager == null || !usbManager.hasPermission(selected.device)) {
             return;
         }
+        usbBridgeBusy = true;
         switchWifiButton.setEnabled(false);
+        if (startButton != null) {
+            startButton.setEnabled(false);
+        }
         showStatus(R.string.switch_wifi_working);
 
         UsbToWifiBridge.enableWifiTcpip(this, usbManager, selected.device,
@@ -773,7 +851,11 @@ public class MainActivity extends AppCompatActivity {
                         if (isFinishing() || isDestroyed()) {
                             return;
                         }
+                        usbBridgeBusy = false;
                         switchWifiButton.setEnabled(true);
+                        if (startButton != null) {
+                            startButton.setEnabled(!usbBridgeBusy);
+                        }
                         long now = System.currentTimeMillis();
                         String id = "tcp:" + senderIp;
                         SavedSender existing = savedSendersStore.findById(id);
@@ -802,13 +884,22 @@ public class MainActivity extends AppCompatActivity {
                         if (isFinishing() || isDestroyed()) {
                             return;
                         }
+                        usbBridgeBusy = false;
                         switchWifiButton.setEnabled(true);
-                        if (reason.contains("IPv4")) {
+                        if (startButton != null) {
+                            startButton.setEnabled(!usbBridgeBusy);
+                        }
+                        if ("Interrupted".equals(reason)) {
+                            showStatus(R.string.switch_wifi_interrupted);
+                        } else if (reason.contains("IPv4")) {
                             showStatus(R.string.switch_wifi_no_ip);
                         } else if (!reason.trim().isEmpty()) {
                             showStatusText(reason);
                         } else {
                             showStatus(R.string.err_wifi_connect_failed);
+                        }
+                        if (!wifiMode) {
+                            refreshDevice();
                         }
                     }
                 });
@@ -961,6 +1052,17 @@ public class MainActivity extends AppCompatActivity {
         }
 
         if (selectedSavedSender != null) {
+            if (selectedSavedSender.mode == SavedSender.Mode.TLS
+                    && selectedSavedSender.lastTlsPort <= 0) {
+                wifiHero.setState(WifiHeroView.State.SEARCHING);
+                applyChromeStyle(R.color.status_connecting, R.string.wifi_chip_connecting,
+                        R.string.wifi_title_searching, true, 1);
+                usbStatus.setText(getString(R.string.wifi_status_waiting_port, selectedSavedSender.displayName));
+                startButton.setEnabled(false);
+                startButton.setText(R.string.wifi_connect);
+                applyStartButtonTone(false);
+                return;
+            }
             String address = formatSavedAddress(selectedSavedSender);
             wifiHero.setState(WifiHeroView.State.CONNECTED);
             applyChromeStyle(R.color.status_connected, R.string.wifi_chip_ready,
@@ -1084,7 +1186,7 @@ public class MainActivity extends AppCompatActivity {
                     resolved = new WifiConnector.ResolvedTarget(manualHost, manualPort, useTls, id, name);
                 }
             } else if (liveService != null) {
-                if (preferredSender != null && preferredSender.mode == SavedSender.Mode.TCP_5555) {
+                if (quickReconnect && preferredSender != null && preferredSender.mode == SavedSender.Mode.TCP_5555) {
                     resolved = WifiConnector.resolveBestTarget(
                             preferredSender,
                             connectSnapshot,
@@ -1222,9 +1324,21 @@ public class MainActivity extends AppCompatActivity {
                 .setNegativeButton(R.string.cancel, null)
                 .create();
         activeDialog = dialog;
+        final AtomicBoolean pairCancelled = new AtomicBoolean(false);
+        final java.util.concurrent.atomic.AtomicReference<java.io.Closeable> activePairHandle = new java.util.concurrent.atomic.AtomicReference<>();
+
+        dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(d -> {
             if (activeDialog == dialog) {
                 activeDialog = null;
+            }
+            pairCancelled.set(true);
+            java.io.Closeable handle = activePairHandle.getAndSet(null);
+            if (handle != null) {
+                try {
+                    handle.close();
+                } catch (java.io.IOException ignored) {
+                }
             }
         });
         dialog.show();
@@ -1260,29 +1374,54 @@ public class MainActivity extends AppCompatActivity {
             pairStatusText.setVisibility(View.VISIBLE);
 
             Thread initThread = new Thread(() -> {
+                if (pairCancelled.get()) {
+                    return;
+                }
                 try {
                     AdbCrypto crypto = AdbKeys.loadOrCreate(getApplicationContext());
-                    AdbPairingClient.pairAsync(hostPort.host, hostPort.port, code, crypto,
+                    java.io.Closeable handle = AdbPairingClient.pairAsync(hostPort.host, hostPort.port, code, crypto,
                             new AdbPairingClient.Callback() {
                                 @Override
                                 public void onSuccess(@Nullable String deviceGuid) {
-                                    runOnUiThread(() -> handlePairSuccess(
-                                            dialog, hostPort.host, deviceGuid, customLabel));
+                                    runOnUiThread(() -> {
+                                        if (pairCancelled.get() || !dialog.isShowing() || isFinishing() || isDestroyed()) {
+                                            return;
+                                        }
+                                        handlePairSuccess(dialog, hostPort.host, deviceGuid, customLabel);
+                                    });
                                 }
 
                                 @Override
                                 public void onError(@NonNull Exception error) {
                                     android.util.Log.w("MainActivity", "Wi-Fi pairing failed", error);
-                                    runOnUiThread(() -> handlePairError(
-                                            dialog, pairButton, codeInput, addressInput, labelInput,
-                                            pairStatusText, error));
+                                    runOnUiThread(() -> {
+                                        if (pairCancelled.get() || !dialog.isShowing() || isFinishing() || isDestroyed()) {
+                                            return;
+                                        }
+                                        handlePairError(dialog, pairButton, codeInput, addressInput, labelInput,
+                                                pairStatusText, error);
+                                    });
                                 }
                             });
+                    activePairHandle.set(handle);
+                    if (pairCancelled.get()) {
+                        java.io.Closeable toClose = activePairHandle.getAndSet(null);
+                        if (toClose != null) {
+                            try {
+                                toClose.close();
+                            } catch (java.io.IOException ignored) {
+                            }
+                        }
+                    }
                 } catch (Exception e) {
                     android.util.Log.w("MainActivity", "Wi-Fi pairing init failed", e);
-                    runOnUiThread(() -> handlePairError(
-                            dialog, pairButton, codeInput, addressInput, labelInput,
-                            pairStatusText, e));
+                    runOnUiThread(() -> {
+                        if (pairCancelled.get() || !dialog.isShowing() || isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        handlePairError(dialog, pairButton, codeInput, addressInput, labelInput,
+                                pairStatusText, e);
+                    });
                 }
             }, "scrcpy-pair-init");
             initThread.setDaemon(true);
@@ -1369,6 +1508,8 @@ public class MainActivity extends AppCompatActivity {
         dismissActiveDialogs();
 
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_wifi_manual, null);
+        TextInputLayout ipLayout = dialogView.findViewById(R.id.manual_ip_layout);
+        TextInputLayout portLayout = dialogView.findViewById(R.id.manual_port_layout);
         TextInputEditText ipInput = dialogView.findViewById(R.id.manual_ip_input);
         TextInputEditText portInput = dialogView.findViewById(R.id.manual_port_input);
         TextInputEditText labelInput = dialogView.findViewById(R.id.manual_label_input);
@@ -1386,6 +1527,8 @@ public class MainActivity extends AppCompatActivity {
                 portInput.setText(String.valueOf(port));
             }
             labelInput.setText(selectedSavedSender.displayName);
+        } else {
+            portInput.setText(String.valueOf(SubnetScanner.DEFAULT_TCP_PORT));
         }
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(this)
@@ -1403,27 +1546,52 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
 
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (ipLayout != null) {
+                ipLayout.setError(null);
+            }
+            if (portLayout != null) {
+                portLayout.setError(null);
+            }
             ipInput.setError(null);
             portInput.setError(null);
 
             String host = textOf(ipInput).trim();
             String portText = textOf(portInput).trim();
-            if (host.contains(":")) {
+            if (portText.isEmpty()) {
+                portText = String.valueOf(SubnetScanner.DEFAULT_TCP_PORT);
+            }
+
+            boolean isIpv4WithPort = host.contains(":") && !host.startsWith("[") && host.indexOf(':') == host.lastIndexOf(':');
+            boolean isBracketedIpv6WithPort = host.startsWith("[") && host.contains("]:");
+
+            if (isIpv4WithPort || isBracketedIpv6WithPort) {
                 HostPort split = parseHostPort(host);
                 if (split == null) {
-                    ipInput.setError(getString(R.string.wifi_err_invalid_address));
+                    if (ipLayout != null) {
+                        ipLayout.setError(getString(R.string.wifi_err_invalid_address));
+                    } else {
+                        ipInput.setError(getString(R.string.wifi_err_invalid_address));
+                    }
                     return;
                 }
                 host = split.host;
                 portText = String.valueOf(split.port);
             }
             if (host.isEmpty() || host.contains(" ")) {
-                ipInput.setError(getString(R.string.wifi_err_invalid_address));
+                if (ipLayout != null) {
+                    ipLayout.setError(getString(R.string.wifi_err_invalid_address));
+                } else {
+                    ipInput.setError(getString(R.string.wifi_err_invalid_address));
+                }
                 return;
             }
             int port = parsePort(portText);
             if (port < 1 || port > 65535) {
-                portInput.setError(getString(R.string.wifi_err_invalid_address));
+                if (portLayout != null) {
+                    portLayout.setError(getString(R.string.wifi_err_invalid_address));
+                } else {
+                    portInput.setError(getString(R.string.wifi_err_invalid_address));
+                }
                 return;
             }
 
@@ -1437,10 +1605,18 @@ public class MainActivity extends AppCompatActivity {
             String id = (mode == SavedSender.Mode.TCP_5555 ? "tcp:" : "tls:") + host;
             long now = System.currentTimeMillis();
             SavedSender existing = savedSendersStore.findById(id);
+            if (existing == null) {
+                for (SavedSender s : savedSendersStore.loadAll()) {
+                    if (host.equals(s.lastIp) && (s.mdnsServiceName == null || s.mdnsServiceName.isEmpty())) {
+                        existing = s;
+                        break;
+                    }
+                }
+            }
             int tcpPort = mode == SavedSender.Mode.TCP_5555 ? port : 0;
             int tlsPort = mode == SavedSender.Mode.TLS ? port : 0;
             SavedSender sender = existing != null
-                    ? existing.withUpdatedConnection(label, null, host, tcpPort, tlsPort, mode, now)
+                    ? existing.withUpdatedConnection(label, existing.mdnsServiceName, host, tcpPort, tlsPort, mode, now)
                     : new SavedSender(id, label, null, host, tcpPort, tlsPort, mode, now);
 
             savedSenders = savedSendersStore.upsert(sender);
@@ -1491,7 +1667,20 @@ public class MainActivity extends AppCompatActivity {
         dismissActiveDialogs();
 
         BottomSheetDialog sheet = new BottomSheetDialog(this);
-        View sheetView = LayoutInflater.from(this).inflate(R.layout.sheet_wifi_senders, null);
+        ViewGroup parentContent = (ViewGroup) findViewById(android.R.id.content);
+        View sheetView = LayoutInflater.from(this).inflate(R.layout.sheet_wifi_senders, parentContent, false);
+        int baseSheetStart = sheetView.getPaddingStart();
+        int baseSheetTop = sheetView.getPaddingTop();
+        int baseSheetEnd = sheetView.getPaddingEnd();
+        int baseSheetBottom = sheetView.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(sheetView, (view, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            view.setPaddingRelative(baseSheetStart + bars.left, baseSheetTop,
+                    baseSheetEnd + bars.right, baseSheetBottom + bars.bottom);
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(sheetView);
+
         sheet.setContentView(sheetView);
         activeSenderSheet = sheet;
         refreshSheetCallback = () -> {

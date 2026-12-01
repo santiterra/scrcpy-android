@@ -3,7 +3,6 @@ package org.scrcpyandroid.ui;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
@@ -102,7 +101,7 @@ public abstract class BaseHeroView extends View {
         okCirclePaint.setStyle(Paint.Style.FILL);
 
         okCheckPaint.setStyle(Paint.Style.STROKE);
-        okCheckPaint.setColor(Color.WHITE);
+        okCheckPaint.setColor(ContextCompat.getColor(context, R.color.on_brand));
         okCheckPaint.setStrokeWidth(2.2f);
         okCheckPaint.setStrokeCap(Paint.Cap.ROUND);
         okCheckPaint.setStrokeJoin(Paint.Join.ROUND);
@@ -137,12 +136,22 @@ public abstract class BaseHeroView extends View {
 
     protected final void syncAnim() {
         stopAnim();
-        if (!isAttachedToWindow() || getVisibility() != VISIBLE
+        if (!isAttachedToWindow() || getWindowVisibility() != VISIBLE || !isShown()
                 || !shouldAnimate() || !animationsEnabled()) {
             animProgress = 0f;
             return;
         }
         startAnim(getAnimationDurationMs());
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) {
+            syncAnim();
+        } else {
+            stopAnim();
+        }
     }
 
     protected void startAnim(long durationMs) {

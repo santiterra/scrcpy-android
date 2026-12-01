@@ -19,6 +19,12 @@ public final class PeerInfo {
     public final byte[] data;
 
     public PeerInfo(byte type, @NonNull byte[] data) {
+        if (type != ADB_RSA_PUB_KEY && type != ADB_DEVICE_GUID) {
+            throw new IllegalArgumentException("Unknown PeerInfo type: " + type);
+        }
+        if (data == null) {
+            throw new IllegalArgumentException("data must not be null");
+        }
         if (data.length != DATA_SIZE) {
             throw new IllegalArgumentException("PeerInfo data must be " + DATA_SIZE + " bytes");
         }

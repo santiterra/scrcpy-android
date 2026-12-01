@@ -68,4 +68,31 @@ public class SavedSenderCodecTest {
         assertEquals("One Updated", list.get(0).displayName);
         assertEquals(500L, list.get(0).lastConnectedMs);
     }
+
+    @Test
+    public void trailingGarbageAfterArrayReturnsEmptyList() {
+        String jsonWithTrailing = "[{\"id\":\"1\",\"displayName\":\"A\",\"lastTcpPort\":5555}] trailing";
+        List<SavedSender> decoded = SavedSenderCodec.decodeList(jsonWithTrailing);
+        assertEquals(0, decoded.size());
+    }
+
+    @Test
+    public void outOfRangePortsClampedToZero() {
+        String json = "[{\"id\":\"1\",\"displayName\":\"A\",\"lastTcpPort\":-1,\"lastTlsPort\":70000}]";
+        List<SavedSender> decoded = SavedSenderCodec.decodeList(json);
+        assertEquals(1, decoded.size());
+        assertEquals(0, decoded.get(0).lastTcpPort);
+        assertEquals(0, decoded.get(0).lastTlsPort);
+    }
+
+    @Test
+    public void encodeListSkipsNullEntriesCleanly() {
+        SavedSender s1 = new SavedSender("id-1", "One", null, "1.1.1.1", 5555, 0, SavedSender.Mode.TCP_5555, 100L);
+        List<SavedSender> listWithNulls = Arrays.asList(s1, null);
+        String json = SavedSenderCodec.encodeList(listWithNulls);
+        assertNotNull(json);
+        List<SavedSender> decoded = SavedSenderCodec.decodeList(json);
+        assertEquals(1, decoded.size());
+        assertEquals("id-1", decoded.get(0).id);
+    }
 }

@@ -47,4 +47,20 @@ public class PairingCipherTest {
             fail();
         } catch (GeneralSecurityException expected) {}
     }
+
+    @Test
+    public void cipherRejectsOutOfOrderOrSequenceMismatch() throws Exception {
+        byte[] secret = new byte[64];
+        PairingCipher encCipher = new PairingCipher(secret);
+        PairingCipher decCipher = new PairingCipher(secret);
+
+        byte[] ct1 = encCipher.encrypt("msg1".getBytes(StandardCharsets.UTF_8));
+        byte[] ct2 = encCipher.encrypt("msg2".getBytes(StandardCharsets.UTF_8));
+
+        // Decrypt ct2 first when expecting ct1
+        try {
+            decCipher.decrypt(ct2);
+            fail();
+        } catch (GeneralSecurityException expected) {}
+    }
 }
