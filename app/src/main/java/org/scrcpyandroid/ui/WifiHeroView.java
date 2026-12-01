@@ -36,7 +36,6 @@ public class WifiHeroView extends BaseHeroView {
     private final Paint arcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint haloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint slashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final RectF[] arcRects = new RectF[ARC_RADII.length];
 
@@ -81,10 +80,6 @@ public class WifiHeroView extends BaseHeroView {
         haloPaint.setStrokeCap(Paint.Cap.ROUND);
 
         dotPaint.setStyle(Paint.Style.FILL);
-
-        slashPaint.setStyle(Paint.Style.STROKE);
-        slashPaint.setStrokeWidth(3.4f);
-        slashPaint.setStrokeCap(Paint.Cap.ROUND);
 
         for (int i = 0; i < ARC_RADII.length; i++) {
             float r = ARC_RADII[i];
@@ -268,10 +263,7 @@ public class WifiHeroView extends BaseHeroView {
         for (RectF rect : arcRects) {
             canvas.drawArc(rect, ARC_START, ARC_SWEEP, false, arcPaint);
         }
-        dotPaint.setColor(withAlpha(errorColor, 130));
+        dotPaint.setColor(errorColor);
         canvas.drawCircle(CENTER_X, ORIGIN_Y, 3.6f, dotPaint);
-
-        slashPaint.setColor(errorColor);
-        canvas.drawLine(CENTER_X - 19f, ORIGIN_Y - 28f, CENTER_X + 19f, ORIGIN_Y + 4f, slashPaint);
     }
 }

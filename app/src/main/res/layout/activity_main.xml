@@ -147,8 +147,10 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:accessibilityLiveRegion="polite"
+                        android:ellipsize="end"
                         android:lineSpacingExtra="2dp"
-                        android:minLines="3"
+                        android:lines="3"
+                        android:maxLines="3"
                         android:text="@string/usb_searching"
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         android:textColor="?attr/colorOnSurfaceVariant" />

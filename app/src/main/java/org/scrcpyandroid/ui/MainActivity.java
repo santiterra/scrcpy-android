@@ -190,27 +190,43 @@ public class MainActivity extends AppCompatActivity {
     };
 
     private static final long PAIRING_PROBE_INTERVAL_MS = 3000L;
+    private boolean suppressAutoSelectSaved;
     private final Runnable pairingProbeRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!wifiMode || !activityStarted || pairingServices.isEmpty()) {
+            if (!wifiMode || !activityStarted
+                    || (pairingServices.isEmpty() && connectServices.isEmpty())) {
                 return;
             }
-            final List<DiscoveredService> snapshot = new ArrayList<>(pairingServices);
+            final List<DiscoveredService> pairingSnap = new ArrayList<>(pairingServices);
+            final List<DiscoveredService> connectSnap = new ArrayList<>(connectServices);
             Thread probeThread = new Thread(() -> {
-                List<DiscoveredService> alive = new ArrayList<>();
-                for (DiscoveredService svc : snapshot) {
+                List<DiscoveredService> alivePairing = new ArrayList<>();
+                for (DiscoveredService svc : pairingSnap) {
                     if (WifiConnector.probeTcpPort(svc.host, svc.port, 800)) {
-                        alive.add(svc);
+                        alivePairing.add(svc);
                     }
                 }
-                if (alive.size() != snapshot.size()) {
+                List<DiscoveredService> aliveConnect = new ArrayList<>();
+                for (DiscoveredService svc : connectSnap) {
+                    if (WifiConnector.probeTcpPort(svc.host, svc.port, 800)) {
+                        aliveConnect.add(svc);
+                    }
+                }
+                if (alivePairing.size() != pairingSnap.size()
+                        || aliveConnect.size() != connectSnap.size()) {
                     runOnUiThread(() -> {
                         if (!wifiMode || !activityStarted || isFinishing() || isDestroyed()) {
                             return;
                         }
-                        pairingServices = alive;
-                        if (alive.isEmpty()) {
+                        pairingServices = alivePairing;
+                        connectServices = aliveConnect;
+                        if (aliveConnect.isEmpty() && selectedConnectService != null) {
+                            selectedConnectService = null;
+                            selectedSavedSender = null;
+                            suppressAutoSelectSaved = true;
+                        }
+                        if (alivePairing.isEmpty() && aliveConnect.isEmpty()) {
                             stopWifiDiscovery();
                             startWifiDiscoveryIfNeeded();
                         }
@@ -220,7 +236,7 @@ public class MainActivity extends AppCompatActivity {
                         }
                     });
                 }
-            }, "scrcpy-pairing-probe");
+            }, "scrcpy-wifi-probe");
             probeThread.setDaemon(true);
             probeThread.start();
             handler.postDelayed(this, PAIRING_PROBE_INTERVAL_MS);
@@ -237,8 +253,12 @@ public class MainActivity extends AppCompatActivity {
             }
             connectServices = new ArrayList<>(connect);
             pairingServices = new ArrayList<>(pairing);
+            if (!connectServices.isEmpty()) {
+                suppressAutoSelectSaved = false;
+            }
             handler.removeCallbacks(pairingProbeRunnable);
-            if (wifiMode && activityStarted && !pairingServices.isEmpty()) {
+            if (wifiMode && activityStarted
+                    && (!pairingServices.isEmpty() || !connectServices.isEmpty())) {
                 handler.postDelayed(pairingProbeRunnable, PAIRING_PROBE_INTERVAL_MS);
             }
             if (wifiMode) {
@@ -841,7 +861,9 @@ public class MainActivity extends AppCompatActivity {
                 selectedSavedSender = findMatchingSavedSender(selectedConnectService, savedSenders);
                 return;
             }
-            selectedSavedSender = savedSendersStore.getMostRecent();
+            if (!suppressAutoSelectSaved) {
+                selectedSavedSender = savedSendersStore.getMostRecent();
+            }
         }
     }
 
@@ -1098,7 +1120,13 @@ public class MainActivity extends AppCompatActivity {
                 }
                 wifiConnecting = false;
                 if (finalResolved == null) {
-                    wifiErrorMessageRes = finalErrorRes;
+                    selectedConnectService = null;
+                    selectedSavedSender = null;
+                    selectedManualHost = null;
+                    selectedManualPort = 0;
+                    suppressAutoSelectSaved = true;
+                    wifiErrorMessageRes = 0;
+                    showStatus(finalErrorRes);
                     refreshWifiUi();
                     return;
                 }
