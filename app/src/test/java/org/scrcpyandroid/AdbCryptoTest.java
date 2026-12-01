@@ -64,7 +64,7 @@ public class AdbCryptoTest {
         byte[] pubPayload = crypto.getAdbPublicKeyPayload();
         assertEquals(0, pubPayload[pubPayload.length - 1]);
         String pubText = new String(pubPayload, 0, pubPayload.length - 1, StandardCharsets.UTF_8);
-        assertTrue(pubText.endsWith(" unknown@unknown"));
+        assertTrue(pubText.endsWith(" scrcpy-android@host"));
 
         String base64Part = pubText.substring(0, pubText.indexOf(' '));
         byte[] adbKeyStruct = Base64.getDecoder().decode(base64Part);

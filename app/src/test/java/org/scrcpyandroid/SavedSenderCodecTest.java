@@ -1,0 +1,71 @@
+package org.scrcpyandroid;
+
+import org.junit.Test;
+import org.scrcpyandroid.wifi.SavedSender;
+import org.scrcpyandroid.wifi.SavedSenderCodec;
+
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+
+public class SavedSenderCodecTest {
+
+    @Test
+    public void roundTripCodecWithSpecialCharactersAndModes() {
+        SavedSender s1 = new SavedSender(
+                "id-1",
+                "Sender \"One\", Special, \\/ \u4F8B",
+                "mdns-1",
+                "192.168.1.100",
+                5555,
+                5556,
+                SavedSender.Mode.TLS,
+                1000L
+        );
+        SavedSender s2 = new SavedSender(
+                "id-2",
+                "Sender Two",
+                null,
+                "10.0.0.5",
+                5555,
+                0,
+                SavedSender.Mode.TCP_5555,
+                2000L
+        );
+
+        List<SavedSender> original = Arrays.asList(s1, s2);
+        String json = SavedSenderCodec.encodeList(original);
+        assertNotNull(json);
+
+        List<SavedSender> decoded = SavedSenderCodec.decodeList(json);
+        assertEquals(2, decoded.size());
+        assertEquals(s1.id, decoded.get(0).id);
+        assertEquals(s1.displayName, decoded.get(0).displayName);
+        assertEquals(s1.mode, decoded.get(0).mode);
+        assertEquals(s2.id, decoded.get(1).id);
+        assertEquals(s2.mode, decoded.get(1).mode);
+    }
+
+    @Test
+    public void upsertReplacesAndSortsDescendingByLastConnectedMs() {
+        SavedSender s1 = new SavedSender("id-1", "One", null, "1.1.1.1", 5555, 0, SavedSender.Mode.TCP_5555, 100L);
+        SavedSender s2 = new SavedSender("id-2", "Two", null, "2.2.2.2", 5555, 0, SavedSender.Mode.TCP_5555, 300L);
+
+        List<SavedSender> list = SavedSenderCodec.upsert(null, s1);
+        list = SavedSenderCodec.upsert(list, s2);
+
+        // s2 has higher lastConnectedMs, should be first
+        assertEquals("id-2", list.get(0).id);
+
+        // Update s1 with higher timestamp
+        SavedSender s1Updated = new SavedSender("id-1", "One Updated", null, "1.1.1.1", 5555, 0, SavedSender.Mode.TCP_5555, 500L);
+        list = SavedSenderCodec.upsert(list, s1Updated);
+
+        assertEquals(2, list.size());
+        assertEquals("id-1", list.get(0).id);
+        assertEquals("One Updated", list.get(0).displayName);
+        assertEquals(500L, list.get(0).lastConnectedMs);
+    }
+}

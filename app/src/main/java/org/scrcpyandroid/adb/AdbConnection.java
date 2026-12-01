@@ -1,11 +1,15 @@
 package org.scrcpyandroid.adb;
 
+import androidx.annotation.Nullable;
+
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.net.ConnectException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import javax.net.ssl.SSLContext;
 
 /**
  * This class represents an ADB connection.
@@ -81,6 +85,14 @@ public class AdbConnection implements Closeable {
 	 */
 	private AdbCrypto crypto;
 
+	@Nullable
+	private SSLContext sslContext;
+
+	@Nullable
+	private String tlsHost;
+
+	private int tlsPort;
+
 	/**
 	 * Specifies whether this connection has already sent a signed token.
 	 */
@@ -110,9 +122,22 @@ public class AdbConnection implements Closeable {
 	 */
 	public static AdbConnection create(AdbChannel channel, AdbCrypto crypto) throws IOException
 	{
+		return create(channel, crypto, null, null, 0);
+	}
+
+	/**
+	 * Creates an AdbConnection object with optional TLS (STLS) support over TCP.
+	 */
+	public static AdbConnection create(AdbChannel channel, AdbCrypto crypto,
+									   @Nullable SSLContext sslContext,
+									   @Nullable String tlsHost, int tlsPort) throws IOException
+	{
 		AdbConnection newConn = new AdbConnection();
 		newConn.crypto = crypto;
 		newConn.channel = channel;
+		newConn.sslContext = sslContext;
+		newConn.tlsHost = tlsHost;
+		newConn.tlsPort = tlsPort;
 		return newConn;
 	}
 
@@ -220,6 +245,28 @@ public class AdbConnection implements Closeable {
 								if (conn.listener != null) {
 									conn.listener.onDebug("ADB: respuesta AUTH enviada");
 								}
+							}
+							break;
+
+						case AdbProtocol.CMD_STLS:
+							if (!conn.connected && conn.sslContext != null
+									&& conn.channel instanceof TcpAdbChannel) {
+								if (conn.listener != null) {
+									conn.listener.onDebug("ADB: upgrading transport to TLS (STLS)");
+								}
+								conn.channel.writex(AdbProtocol.generateStls());
+								((TcpAdbChannel) conn.channel).upgradeToTls(
+										conn.sslContext.getSocketFactory(),
+										conn.tlsHost,
+										conn.tlsPort);
+								// adbd sends CNXN immediately over TLS once the handshake completes
+							} else {
+								try {
+									conn.channel.close();
+								} catch (IOException ignored) {
+								}
+								throw new IOException("Unexpected STLS packet (connected="
+										+ conn.connected + ", tls=" + (conn.sslContext != null) + ")");
 							}
 							break;
 

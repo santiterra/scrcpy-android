@@ -10,7 +10,9 @@
     <color name="brand_strong">#A7F3C8</color>
 
     <color name="status_connected">#A7F3C8</color>
+    <color name="status_connecting">#5EEAD4</color>
     <color name="status_warning">#FFB74D</color>
+    <color name="status_error">#FFB4AB</color>
     <color name="status_disconnected">#9E9E9E</color>
 
     <color name="hero_cable_idle">#4A505C</color>

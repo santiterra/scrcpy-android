@@ -64,6 +64,12 @@ public class AdbProtocol {
 	/** WRTE is the write stream message. It is sent with a payload
 	 * that is the data to write to the stream. */
 	public static final int CMD_WRTE = 0x45545257;
+
+	/** STLS requests/acknowledges upgrading the ADB transport to TLS. */
+	public static final int CMD_STLS = 0x534C5453;
+
+	/** Current ADB TLS protocol version. */
+	public static final int STLS_VERSION = 0x01000000;
 	
 	/**
 	 * This function validate the ADB message by checking
@@ -118,6 +124,15 @@ public class AdbProtocol {
 	public static AdbMessage generateConnect()
 	{
 		return generateMessage(CMD_CNXN, CONNECT_VERSION, CONNECT_MAXDATA, CONNECT_PAYLOAD);
+	}
+
+	/**
+	 * Generates an STLS message to acknowledge upgrading the transport to TLS.
+	 * @return AdbMessage
+	 */
+	public static AdbMessage generateStls()
+	{
+		return generateMessage(CMD_STLS, STLS_VERSION, 0, null);
 	}
 	
 	/**

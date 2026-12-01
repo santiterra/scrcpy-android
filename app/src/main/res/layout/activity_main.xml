@@ -45,13 +45,33 @@
                     android:src="@drawable/ic_settings" />
             </LinearLayout>
 
-            <TextView
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/mode_toggle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/subtitle"
-                android:textAppearance="?attr/textAppearanceBodyMedium"
-                android:textColor="?attr/colorOnSurfaceVariant" />
+                android:layout_marginTop="12dp"
+                app:checkedButton="@id/button_mode_usb"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/button_mode_usb"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="@string/mode_usb"
+                    app:icon="@drawable/ic_usb" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/button_mode_wifi"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="@string/mode_wifi"
+                    app:icon="@drawable/ic_wifi" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
 
             <!-- Hero card -->
             <com.google.android.material.card.MaterialCardView
@@ -133,34 +153,165 @@
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
-                    <org.scrcpyandroid.ui.UsbHeroView
-                        android:id="@+id/usb_hero"
+                    <!-- Equal size top slot for wifi_sender_pill & button_switch_wifi -->
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="6dp">
+
+                        <!-- Wi-Fi selected sender pill -->
+                        <LinearLayout
+                            android:id="@+id/wifi_sender_pill"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:visibility="gone">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_wifi" />
+
+                            <TextView
+                                android:id="@+id/wifi_sender_pill_text"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/wifi_sender_none"
+                                android:textAppearance="?attr/textAppearanceBodyMedium"
+                                android:textStyle="bold" />
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_chevron_down" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/button_switch_wifi"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="48dp"
+                            android:layout_gravity="start|center_vertical"
+                            android:text="@string/button_switch_wifi"
+                            android:visibility="invisible" />
+                    </FrameLayout>
+
+                    <FrameLayout
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
-                        android:layout_gravity="center_horizontal"
                         android:layout_marginTop="6dp"
-                        android:layout_weight="1"
-                        android:importantForAccessibility="no"
-                        android:minHeight="136dp" />
+                        android:layout_weight="1">
 
+                        <org.scrcpyandroid.ui.UsbHeroView
+                            android:id="@+id/usb_hero"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:minHeight="120dp" />
+
+                        <org.scrcpyandroid.ui.WifiHeroView
+                            android:id="@+id/wifi_hero"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:minHeight="120dp"
+                            android:visibility="gone" />
+                    </FrameLayout>
+
+                    <!-- 3-step connection progress bar -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center_horizontal"
+                        android:layout_marginTop="8dp"
+                        android:baselineAligned="false"
                         android:orientation="horizontal">
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/button_diagnostics"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:text="@string/button_diagnostics" />
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <View
+                                android:id="@+id/step_1_bar"
+                                android:layout_width="match_parent"
+                                android:layout_height="4dp"
+                                android:background="@drawable/bg_pad_square"
+                                android:importantForAccessibility="no" />
+
+                            <TextView
+                                android:id="@+id/step_1_label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="@string/step_idle"
+                                android:textAppearance="?attr/textAppearanceLabelSmall" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <View
+                                android:id="@+id/step_2_bar"
+                                android:layout_width="match_parent"
+                                android:layout_height="4dp"
+                                android:background="@drawable/bg_pad_square"
+                                android:importantForAccessibility="no" />
+
+                            <TextView
+                                android:id="@+id/step_2_label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="@string/step_found"
+                                android:textAppearance="?attr/textAppearanceLabelSmall" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <View
+                                android:id="@+id/step_3_bar"
+                                android:layout_width="match_parent"
+                                android:layout_height="4dp"
+                                android:background="@drawable/bg_pad_square"
+                                android:importantForAccessibility="no" />
+
+                            <TextView
+                                android:id="@+id/step_3_label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="@string/step_ready"
+                                android:textAppearance="?attr/textAppearanceLabelSmall" />
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Quick settings bar -->
+            <!-- Quick settings card -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -170,83 +321,124 @@
                 app:strokeColor="?attr/colorOutlineVariant"
                 app:strokeWidth="1dp">
 
-                <LinearLayout
+                <HorizontalScrollView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:orientation="horizontal"
-                    android:padding="8dp">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/button_quick_bitrate"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:textSize="13sp"
-                        app:cornerRadius="12dp" />
+                    android:fillViewport="true"
+                    android:scrollbars="none">
 
                     <LinearLayout
-                        android:id="@+id/button_quick_gamepads"
                         android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/bg_gamepad_row"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackground"
-                        android:gravity="center_vertical"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
                         android:orientation="horizontal"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp">
+                        android:padding="8dp">
 
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_gamepad" />
-
-                        <TextView
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/button_quick_bitrate"
+                            style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
+                            android:layout_height="48dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:textSize="12sp"
+                            app:cornerRadius="12dp" />
+
+                        <LinearLayout
+                            android:id="@+id/button_quick_gamepads"
+                            android:layout_width="wrap_content"
+                            android:layout_height="48dp"
                             android:layout_marginStart="6dp"
-                            android:text="@string/gamepads_title"
-                            android:textAppearance="?attr/textAppearanceLabelLarge" />
+                            android:background="@drawable/bg_gamepad_row"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp">
 
-                        <View
-                            android:id="@+id/pad_dot_1"
-                            android:layout_width="11dp"
-                            android:layout_height="11dp"
-                            android:layout_marginStart="8dp"
-                            android:background="@drawable/bg_pad_square"
-                            android:importantForAccessibility="no" />
+                            <ImageView
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_gamepad" />
 
-                        <View
-                            android:id="@+id/pad_dot_2"
-                            android:layout_width="11dp"
-                            android:layout_height="11dp"
-                            android:layout_marginStart="4dp"
-                            android:background="@drawable/bg_pad_square"
-                            android:importantForAccessibility="no" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="@string/gamepads_title"
+                                android:textAppearance="?attr/textAppearanceLabelLarge" />
 
-                        <View
-                            android:id="@+id/pad_dot_3"
-                            android:layout_width="11dp"
-                            android:layout_height="11dp"
-                            android:layout_marginStart="4dp"
-                            android:background="@drawable/bg_pad_square"
-                            android:importantForAccessibility="no" />
+                            <View
+                                android:id="@+id/pad_dot_1"
+                                android:layout_width="11dp"
+                                android:layout_height="11dp"
+                                android:layout_marginStart="8dp"
+                                android:background="@drawable/bg_pad_square"
+                                android:importantForAccessibility="no" />
 
-                        <View
-                            android:id="@+id/pad_dot_4"
-                            android:layout_width="11dp"
-                            android:layout_height="11dp"
-                            android:layout_marginStart="4dp"
-                            android:background="@drawable/bg_pad_square"
-                            android:importantForAccessibility="no" />
+                            <View
+                                android:id="@+id/pad_dot_2"
+                                android:layout_width="11dp"
+                                android:layout_height="11dp"
+                                android:layout_marginStart="4dp"
+                                android:background="@drawable/bg_pad_square"
+                                android:importantForAccessibility="no" />
+
+                            <View
+                                android:id="@+id/pad_dot_3"
+                                android:layout_width="11dp"
+                                android:layout_height="11dp"
+                                android:layout_marginStart="4dp"
+                                android:background="@drawable/bg_pad_square"
+                                android:importantForAccessibility="no" />
+
+                            <View
+                                android:id="@+id/pad_dot_4"
+                                android:layout_width="11dp"
+                                android:layout_height="11dp"
+                                android:layout_marginStart="4dp"
+                                android:background="@drawable/bg_pad_square"
+                                android:importantForAccessibility="no" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/button_diagnostics"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="6dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:text="@string/button_diagnostics"
+                            android:textSize="12sp"
+                            app:cornerRadius="12dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/button_wifi_options"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="6dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:text="@string/wifi_quick_reconnect_short"
+                            android:textSize="12sp"
+                            android:visibility="gone"
+                            app:cornerRadius="12dp" />
                     </LinearLayout>
-                </LinearLayout>
+                </HorizontalScrollView>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </ScrollView>

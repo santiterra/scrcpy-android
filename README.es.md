@@ -5,7 +5,7 @@
 <h1 align="center">scrcpy Android</h1>
 
 <p align="center">
-  Controla y espeja un dispositivo Android (<strong>Emisor</strong>) desde otro Android (<strong>Host</strong>) por cable USB - sin PC, sin root y sin Wi-Fi.
+  Controla y espeja un dispositivo Android (<strong>Emisor</strong>) desde otro Android (<strong>Host</strong>) por <strong>USB OTG</strong> o <strong>Wi-Fi</strong> - sin PC y sin root.
 </p>
 
 <p align="center">
@@ -16,23 +16,22 @@
 
 ## Características
 
-- **Espejo H.264 por USB OTG**: baja latencia directa por cable, usando `scrcpy-server` embebido.
+- **Espejo H.264 por USB OTG o Wi-Fi**: baja latencia directa por cable o red inalámbrica, usando `scrcpy-server` embebido.
+- **Emparejamiento y conexión Wi-Fi**: depuración inalámbrica en Android 11+ con código de 6 dígitos en Host Android 12+, descubrimiento mDNS, **Reconexión rápida** manteniendo el puerto `5555` activo hasta reiniciar, **Pasar a Wi-Fi** desde la pantalla de inicio USB y respaldo por IP manual.
 - **Control táctil y barra rápida**: multitouch completo y menú flotante (**≡**) con Atrás, Inicio, Apps, Girar, volumen, Power, Notificaciones y envío de texto.
 - **Reenvío de mando (Gamepad)**: conecta un mando Bluetooth o USB al **Host** y se reenvía al **Emisor** como gamepad virtual (UHID), con detección y calibración guiada.
 - **Tema e idioma**: modo Claro / Oscuro / Sistema e interfaz en **Español** e **Inglés**.
 
 ## Requisitos
 
-- **Host**: dispositivo Android 8.0+ (API 26) con soporte **USB Host / OTG**.
-- **Emisor**: dispositivo Android con **Depuración USB** activada en *Opciones de desarrollador*.
-- **Cable de datos USB C a C** (o adaptador OTG).
+- **Host**: dispositivo Android 8.0+ (API 26) con soporte **USB Host / OTG** (y Android 12+ para emparejamiento inalámbrico).
+- **Emisor**: dispositivo Android con **Depuración USB** activada (y Android 11+ para Wi-Fi).
+- Cable de datos USB C a C (o adaptador OTG) si se usa conexión por cable.
 
 ## Como usar
 
-1. Activa **Depuración USB** en el Emisor.
-2. Conecta ambos dispositivos por cable y abre **scrcpy Android** en el Host.
-3. Acepta el permiso USB en el Host y el aviso *"¿Permitir depuración USB?"* en el Emisor.
-4. Pulsa **Iniciar espejo**. Para salir, abre el botón **≡ → Salir**.
+1. Conecta por **USB OTG** (activa depuración USB, conecta el cable y acepta avisos) o por **Wi-Fi** (emparejamiento inalámbrico, reconexión rápida o IP manual).
+2. Abre **scrcpy Android** en el Host, selecciona el modo (`USB` o `Wi-Fi`) y pulsa **Iniciar espejo**. Para salir, abre el botón **≡ → Salir**.
 
 Desde el icono de **Ajustes (⚙)** puedes configurar resolución, bitrate (`4 / 8 / 16 Mbps`), mantener pantalla encendida, calibrar mandos, tema e idioma.
 

@@ -2,10 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Debug-only: network permission and an exported mirror activity so the
-         TCP diagnostic path can be driven with `adb shell am start`. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-
+    <!-- Debug-only: exported mirror activity so the TCP diagnostic path can be
+         driven with `adb shell am start`. -->
     <application>
         <activity
             android:name=".ui.MirrorActivity"
