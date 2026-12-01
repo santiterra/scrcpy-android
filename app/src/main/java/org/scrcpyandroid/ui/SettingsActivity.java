@@ -1,6 +1,7 @@
 package org.scrcpyandroid.ui;
 
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.hardware.input.InputManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -16,6 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.graphics.Insets;
@@ -71,6 +73,32 @@ public class SettingsActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        inputManager = (InputManager) getSystemService(INPUT_SERVICE);
+        bindViews();
+
+        if (getIntent().getBooleanExtra(EXTRA_SCROLL_TO_GAMEPADS, false)) {
+            View scroll = findViewById(R.id.settings_scroll);
+            View card = findViewById(R.id.card_gamepads);
+            if (scroll != null && card != null) {
+                scroll.post(() -> scroll.scrollTo(0, card.getTop()));
+            }
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        View currentScroll = findViewById(R.id.settings_scroll);
+        int scrollY = currentScroll != null ? currentScroll.getScrollY() : 0;
+        handler.removeCallbacks(clearDetection);
+        bindViews();
+        View newScroll = findViewById(R.id.settings_scroll);
+        if (newScroll != null && scrollY > 0) {
+            newScroll.post(() -> newScroll.scrollTo(0, scrollY));
+        }
+    }
+
+    private void bindViews() {
         setContentView(R.layout.activity_settings);
 
         SharedPreferences prefs = getSharedPreferences(ScrcpyApp.PREFS, MODE_PRIVATE);
@@ -110,7 +138,6 @@ public class SettingsActivity extends AppCompatActivity {
         stayAwakeSwitch = findViewById(R.id.switch_awake);
         audioSwitch = findViewById(R.id.switch_audio);
         gamepadList = findViewById(R.id.gamepad_list);
-        inputManager = (InputManager) getSystemService(INPUT_SERVICE);
 
         setupSpinner(resolutionSpinner, R.array.resolution_labels, MainActivity.PREF_RESOLUTION, 3);
         setupSpinner(bitrateSpinner, R.array.bitrate_labels, MainActivity.PREF_BITRATE, 0);
@@ -126,14 +153,6 @@ public class SettingsActivity extends AppCompatActivity {
                 prefs.edit().putBoolean(MainActivity.PREF_AUDIO, isChecked).apply());
 
         refreshGamepads();
-
-        if (getIntent().getBooleanExtra(EXTRA_SCROLL_TO_GAMEPADS, false)) {
-            View scroll = findViewById(R.id.settings_scroll);
-            View card = findViewById(R.id.card_gamepads);
-            if (scroll != null && card != null) {
-                scroll.post(() -> scroll.scrollTo(0, card.getTop()));
-            }
-        }
     }
 
     @Override
@@ -242,7 +261,6 @@ public class SettingsActivity extends AppCompatActivity {
                     languageSpinner.post(() -> {
                         if (!isFinishing() && !isDestroyed()) {
                             AppCompatDelegate.setApplicationLocales(target);
-                            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
                         }
                     });
                 }
