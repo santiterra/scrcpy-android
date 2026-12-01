@@ -34,6 +34,7 @@ import org.scrcpyandroid.R;
 import org.scrcpyandroid.ScrcpyApp;
 import org.scrcpyandroid.scrcpy.GamepadCalibration;
 import org.scrcpyandroid.scrcpy.GamepadController;
+import org.scrcpyandroid.wifi.SavedSendersStore;
 
 public class SettingsActivity extends AppCompatActivity {
 
@@ -45,6 +46,7 @@ public class SettingsActivity extends AppCompatActivity {
     private Spinner languageSpinner;
     private MaterialSwitch stayAwakeSwitch;
     private MaterialSwitch audioSwitch;
+    private MaterialSwitch quickReconnectSwitch;
     private LinearLayout gamepadList;
     private InputManager inputManager;
     private CalibrationDialog calibrationDialog;
@@ -137,6 +139,7 @@ public class SettingsActivity extends AppCompatActivity {
         languageSpinner = findViewById(R.id.spinner_language);
         stayAwakeSwitch = findViewById(R.id.switch_awake);
         audioSwitch = findViewById(R.id.switch_audio);
+        quickReconnectSwitch = findViewById(R.id.switch_wifi_quick_reconnect);
         gamepadList = findViewById(R.id.gamepad_list);
 
         setupSpinner(resolutionSpinner, R.array.resolution_labels, MainActivity.PREF_RESOLUTION, 3);
@@ -151,6 +154,12 @@ public class SettingsActivity extends AppCompatActivity {
         audioSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_AUDIO, true));
         audioSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
                 prefs.edit().putBoolean(MainActivity.PREF_AUDIO, isChecked).apply());
+
+        if (quickReconnectSwitch != null) {
+            quickReconnectSwitch.setChecked(SavedSendersStore.isQuickReconnectEnabled(this));
+            quickReconnectSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                    SavedSendersStore.setQuickReconnectEnabled(this, isChecked));
+        }
 
         refreshGamepads();
     }

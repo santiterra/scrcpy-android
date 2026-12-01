@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Parcelable;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.view.InputDevice;
@@ -37,6 +38,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import org.scrcpyandroid.R;
+import org.scrcpyandroid.adb.ConnectionTarget;
 import org.scrcpyandroid.adb.UsbAdb;
 import org.scrcpyandroid.scrcpy.ControlWriter;
 import org.scrcpyandroid.scrcpy.GamepadController;
@@ -48,6 +50,7 @@ import java.util.List;
 @android.annotation.SuppressLint("ClickableViewAccessibility")
 public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.Callback {
 
+    public static final String EXTRA_TARGET = "connection_target";
     public static final String EXTRA_DEVICE = "device";
     public static final String EXTRA_MAX_SIZE = "max_size";
     public static final String EXTRA_BITRATE = "bitrate";
@@ -89,9 +92,9 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     private long recoveryDeadline;
 
     private ScrcpySession session;
-    private UsbDevice device;
-    private String tcpHost;
-    private int tcpPort;
+    private ConnectionTarget target;
+    private androidx.appcompat.app.AlertDialog activeDialog;
+    private boolean usbReceiversRegistered;
     private ScrcpyOptions options;
     private volatile int videoWidth;
     private volatile int videoHeight;
@@ -103,8 +106,9 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         @Override
         public void onReceive(Context context, Intent intent) {
             UsbDevice detached = getUsbDevice(intent);
-            if (device == null || detached == null
-                    || !device.getDeviceName().equals(detached.getDeviceName())) {
+            UsbDevice currentUsb = target != null ? target.usbDevice : null;
+            if (currentUsb == null || detached == null
+                    || !currentUsb.getDeviceName().equals(detached.getDeviceName())) {
                 return;
             }
             runOnUiThread(MirrorActivity.this::onUsbDetached);
@@ -126,7 +130,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                 appendLog(getString(R.string.log_opening_after_permission));
             }
             if (granted && grantedDevice != null) {
-                device = grantedDevice;
+                target = ConnectionTarget.usb(grantedDevice);
                 recovering = false;
                 handler.removeCallbacks(recoveryPoll);
                 startSession(surfaceView.getHolder().getSurface());
@@ -146,7 +150,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             if (found != null) {
                 handler.removeCallbacks(this);
                 if (usbManager != null && usbManager.hasPermission(found.device)) {
-                    device = found.device;
+                    target = ConnectionTarget.usb(found.device);
                     appendLog(getString(R.string.log_sender_reconnected));
                     permissionRequested = false;
                     recovering = false;
@@ -201,11 +205,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemUi();
 
-        device = getParcelableUsbDevice(getIntent(), EXTRA_DEVICE);
-        if (isDebuggable()) {
-            tcpHost = getIntent().getStringExtra(EXTRA_TCP_HOST);
-            tcpPort = getIntent().getIntExtra(EXTRA_TCP_PORT, 0);
-        }
+        target = resolveConnectionTarget(getIntent());
         int maxSize = getIntent().getIntExtra(EXTRA_MAX_SIZE, 0);
         int bitrate = getIntent().getIntExtra(EXTRA_BITRATE, 8_000_000);
         boolean stayAwake = getIntent().getBooleanExtra(EXTRA_STAY_AWAKE, true);
@@ -255,18 +255,21 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             inputManager.registerInputDeviceListener(inputDeviceListener, null);
         }
 
-        if (device == null && (tcpHost == null || tcpPort <= 0)) {
+        if (target == null) {
             Toast.makeText(this, R.string.no_device, Toast.LENGTH_LONG).show();
             finish();
             return;
         }
 
-        ContextCompat.registerReceiver(this, detachReceiver,
-                new IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED),
-                ContextCompat.RECEIVER_NOT_EXPORTED);
-        ContextCompat.registerReceiver(this, usbPermissionReceiver,
-                new IntentFilter(ACTION_USB_PERMISSION_RECONNECT),
-                ContextCompat.RECEIVER_NOT_EXPORTED);
+        if (target.type == ConnectionTarget.Type.USB) {
+            ContextCompat.registerReceiver(this, detachReceiver,
+                    new IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED);
+            ContextCompat.registerReceiver(this, usbPermissionReceiver,
+                    new IntentFilter(ACTION_USB_PERMISSION_RECONNECT),
+                    ContextCompat.RECEIVER_NOT_EXPORTED);
+            usbReceiversRegistered = true;
+        }
 
         surfaceView.getHolder().addCallback(this);
         surfaceView.setOnTouchListener(this::onSurfaceTouch);
@@ -329,14 +332,22 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         toolbarScrim.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
+    private void dismissActiveDialog() {
+        if (activeDialog != null && activeDialog.isShowing()) {
+            activeDialog.dismiss();
+        }
+        activeDialog = null;
+    }
+
     private void showTextDialog() {
         if (isFinishing() || isDestroyed()) {
             return;
         }
+        dismissActiveDialog();
         EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT);
         input.setHint(R.string.mirror_text);
-        new MaterialAlertDialogBuilder(this)
+        activeDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.send_text_title)
                 .setView(input)
                 .setPositiveButton(R.string.send, (dialog, which) -> {
@@ -346,7 +357,13 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                     }
                 })
                 .setNegativeButton(R.string.cancel, null)
-                .show();
+                .create();
+        activeDialog.setOnDismissListener(dialog -> {
+            if (activeDialog == dialog) {
+                activeDialog = null;
+            }
+        });
+        activeDialog.show();
     }
 
     private void withControls(ControlAction action) {
@@ -519,8 +536,18 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         session = new ScrcpySession();
         ScrcpySession.Listener sessionListener = new ScrcpySession.Listener() {
             @Override
+            public void onTargetChanged(ConnectionTarget newTarget) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && newTarget != null) {
+                        target = newTarget;
+                    }
+                });
+            }
+
+            @Override
             public void onStage(String stage) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     statusOverlay.setVisibility(connected ? View.GONE : View.VISIBLE);
                     statusText.setText(stage);
                 });
@@ -529,8 +556,10 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             @Override
             public void onAuthRequired() {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     statusOverlay.setVisibility(View.VISIBLE);
-                    statusHint.setText(R.string.mirror_auth);
+                    statusHint.setText(target != null && target.isWifi()
+                            ? R.string.mirror_auth_wifi : R.string.mirror_auth);
                     statusHint.setVisibility(View.VISIBLE);
                     statusText.setText(R.string.mirror_waiting_auth);
                 });
@@ -544,6 +573,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             @Override
             public void onVideoSize(int width, int height) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     videoWidth = width;
                     videoHeight = height;
                     surfaceView.setVideoSize(width, height);
@@ -553,6 +583,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             @Override
             public void onConnected(String deviceName) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     connected = true;
                     recovering = false;
                     recoveryAttempts = 0;
@@ -573,14 +604,13 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
 
             @Override
             public void onError(String message) {
-                runOnUiThread(() -> showError(message));
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    showError(message);
+                });
             }
         };
-        if (tcpHost != null && tcpPort > 0) {
-            session.startTcp(this, tcpHost, tcpPort, options, surface, sessionListener);
-        } else {
-            session.start(this, device, options, surface, sessionListener);
-        }
+        session.start(this, target, options, surface, sessionListener);
     }
 
     private void onUsbDetached() {
@@ -622,12 +652,13 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         if (devices.isEmpty()) {
             return null;
         }
-        if (device == null) {
+        UsbDevice currentUsb = target != null ? target.usbDevice : null;
+        if (currentUsb == null) {
             return devices.get(0);
         }
         for (UsbAdb.DeviceInfo info : devices) {
-            if (info.device.getVendorId() == device.getVendorId()
-                    && info.device.getProductId() == device.getProductId()) {
+            if (info.device.getVendorId() == currentUsb.getVendorId()
+                    && info.device.getProductId() == currentUsb.getProductId()) {
                 return info;
             }
         }
@@ -664,8 +695,9 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         if (usbErrorShown || isFinishing() || isDestroyed()) {
             return;
         }
+        dismissActiveDialog();
         usbErrorShown = true;
-        new MaterialAlertDialogBuilder(this)
+        activeDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.usb_lost_title)
                 .setMessage(R.string.usb_lost_help)
                 .setPositiveButton(R.string.retry, (dialog, which) -> {
@@ -674,7 +706,14 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                     beginRecovery();
                 })
                 .setNegativeButton(R.string.close, (dialog, which) -> finish())
-                .show();
+                .create();
+        activeDialog.setOnDismissListener(dialog -> {
+            usbErrorShown = false;
+            if (activeDialog == dialog) {
+                activeDialog = null;
+            }
+        });
+        activeDialog.show();
     }
 
     private void stopSession() {
@@ -709,8 +748,9 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         if (errorDialogShown || isFinishing() || isDestroyed()) {
             return;
         }
+        dismissActiveDialog();
         errorDialogShown = true;
-        new MaterialAlertDialogBuilder(this)
+        activeDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.mirror_error)
                 .setMessage(message)
                 .setPositiveButton(R.string.retry, (dialog, which) -> {
@@ -718,7 +758,14 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                     startSession(surfaceView.getHolder().getSurface());
                 })
                 .setNegativeButton(R.string.close, (dialog, which) -> finish())
-                .show();
+                .create();
+        activeDialog.setOnDismissListener(dialog -> {
+            errorDialogShown = false;
+            if (activeDialog == dialog) {
+                activeDialog = null;
+            }
+        });
+        activeDialog.show();
     }
 
     private void appendLog(String line) {
@@ -727,15 +774,19 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
 
     @Override
     protected void onDestroy() {
-        try {
-            unregisterReceiver(detachReceiver);
-        } catch (IllegalArgumentException ignored) {
+        dismissActiveDialog();
+        if (usbReceiversRegistered) {
+            try {
+                unregisterReceiver(detachReceiver);
+            } catch (IllegalArgumentException ignored) {
+            }
+            try {
+                unregisterReceiver(usbPermissionReceiver);
+            } catch (IllegalArgumentException ignored) {
+            }
+            usbReceiversRegistered = false;
         }
         handler.removeCallbacksAndMessages(null);
-        try {
-            unregisterReceiver(usbPermissionReceiver);
-        } catch (IllegalArgumentException ignored) {
-        }
         if (inputManager != null) {
             inputManager.unregisterInputDeviceListener(inputDeviceListener);
         }
@@ -747,16 +798,38 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
     }
 
+    private ConnectionTarget resolveConnectionTarget(Intent intent) {
+        ConnectionTarget explicit = getParcelableExtraCompat(
+                intent, EXTRA_TARGET, ConnectionTarget.class);
+        if (explicit != null && explicit.isValid()) {
+            return explicit;
+        }
+        UsbDevice legacyDevice = getParcelableExtraCompat(
+                intent, EXTRA_DEVICE, UsbDevice.class);
+        if (legacyDevice != null) {
+            return ConnectionTarget.usb(legacyDevice);
+        }
+        if (isDebuggable()) {
+            String tcpHost = intent.getStringExtra(EXTRA_TCP_HOST);
+            int tcpPort = intent.getIntExtra(EXTRA_TCP_PORT, 0);
+            if (tcpHost != null && !tcpHost.trim().isEmpty() && tcpPort >= 1 && tcpPort <= 65535) {
+                return ConnectionTarget.tcp(tcpHost, tcpPort, null, null);
+            }
+        }
+        return null;
+    }
+
     private UsbDevice getUsbDevice(Intent intent) {
-        return getParcelableUsbDevice(intent, UsbManager.EXTRA_DEVICE);
+        return getParcelableExtraCompat(intent, UsbManager.EXTRA_DEVICE, UsbDevice.class);
     }
 
     @SuppressWarnings("deprecation")
-    private UsbDevice getParcelableUsbDevice(Intent intent, String key) {
+    private <T extends Parcelable> T getParcelableExtraCompat(
+            Intent intent, String key, Class<T> clazz) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return intent.getParcelableExtra(key, UsbDevice.class);
+            return intent.getParcelableExtra(key, clazz);
         }
-        return intent.getParcelableExtra(key);
+        return clazz.cast(intent.getParcelableExtra(key));
     }
 
     private interface ControlAction {

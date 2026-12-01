@@ -212,10 +212,18 @@ public class AdbCrypto {
 
 		/* The key is base64 encoded with a user@host suffix and terminated with a NUL */
 		keyString.append(base64.encodeToString(convertedKey));
-		keyString.append(" unknown@unknown");
+		keyString.append(" scrcpy-android@host");
 		keyString.append('\0');
 
 		return keyString.toString().getBytes("UTF-8");
+	}
+
+	/**
+	 * Returns the RSA key pair encapsulated by this AdbCrypto object.
+	 */
+	public KeyPair getKeyPair()
+	{
+		return keyPair;
 	}
 
 	/**

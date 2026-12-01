@@ -10,12 +10,16 @@ import android.view.Surface;
 import org.scrcpyandroid.R;
 import org.scrcpyandroid.adb.AdbConnection;
 import org.scrcpyandroid.adb.AdbCrypto;
+import org.scrcpyandroid.adb.AdbKeyCert;
 import org.scrcpyandroid.adb.AdbKeys;
 import org.scrcpyandroid.adb.AdbProtocol;
 import org.scrcpyandroid.adb.AdbStream;
+import org.scrcpyandroid.adb.ConnectionTarget;
 import org.scrcpyandroid.adb.StreamReader;
 import org.scrcpyandroid.adb.SyncClient;
 import org.scrcpyandroid.adb.TcpAdbChannel;
+import org.scrcpyandroid.wifi.SavedSender;
+import org.scrcpyandroid.wifi.SavedSendersStore;
 import org.scrcpyandroid.adb.UsbAdb;
 
 import java.io.ByteArrayOutputStream;
@@ -24,7 +28,10 @@ import java.io.InputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
 import java.util.ArrayDeque;
+
+import javax.net.ssl.SSLContext;
 
 /**
  * Owns one USB + ADB + scrcpy-server session. All blocking work happens on a
@@ -33,6 +40,9 @@ import java.util.ArrayDeque;
 public final class ScrcpySession {
 
     public interface Listener {
+        default void onTargetChanged(ConnectionTarget newTarget) {
+        }
+
         void onStage(String stage);
 
         void onAuthRequired();
@@ -54,6 +64,7 @@ public final class ScrcpySession {
     private final ArrayDeque<String> logLines = new ArrayDeque<>();
 
     private volatile boolean stopped;
+    private Socket pendingSocket;
     private volatile Thread worker;
     private AdbConnection adb;
     private org.scrcpyandroid.adb.AdbChannel channel;
@@ -67,21 +78,30 @@ public final class ScrcpySession {
     private Surface surface;
     private Context context;
     private Context localeContext;
-    private UsbDevice usbDevice;
-    private String tcpHost;
-    private int tcpPort;
+    private ConnectionTarget target;
     private ScrcpyOptions options;
     private Listener listener;
 
+    public void start(Context context, ConnectionTarget target, ScrcpyOptions options,
+                      Surface surface, Listener listener) {
+        if (target == null) {
+            throw new IllegalArgumentException("target must not be null");
+        }
+        String threadName = target.type == ConnectionTarget.Type.USB
+                ? "scrcpy-session"
+                : "scrcpy-session-wifi";
+        launch(context, target, options, surface, listener, threadName);
+    }
+
     public void start(Context context, UsbDevice device, ScrcpyOptions options,
                       Surface surface, Listener listener) {
-        launch(context, device, null, 0, options, surface, listener, "scrcpy-session");
+        start(context, ConnectionTarget.usb(device), options, surface, listener);
     }
 
     /** Diagnostic path: connect to an adbd listening on TCP instead of USB. */
     public void startTcp(Context context, String host, int port, ScrcpyOptions options,
                          Surface surface, Listener listener) {
-        launch(context, null, host, port, options, surface, listener, "scrcpy-session-tcp");
+        start(context, ConnectionTarget.tcp(host, port, null, null), options, surface, listener);
     }
 
     /**
@@ -90,7 +110,7 @@ public final class ScrcpySession {
      * races with start() either prevents the worker from starting or is seen by
      * it on its first {@code stopped} check.
      */
-    private synchronized void launch(Context context, UsbDevice device, String host, int port,
+    private synchronized void launch(Context context, ConnectionTarget target,
                                      ScrcpyOptions options, Surface surface, Listener listener,
                                      String threadName) {
         if (worker != null) {
@@ -102,9 +122,7 @@ public final class ScrcpySession {
         this.context = context.getApplicationContext();
         this.localeContext = this.context.createConfigurationContext(
                 context.getResources().getConfiguration());
-        this.usbDevice = device;
-        this.tcpHost = host;
-        this.tcpPort = port;
+        this.target = target;
         this.options = options;
         this.surface = surface;
         this.listener = listener;
@@ -128,22 +146,19 @@ public final class ScrcpySession {
         String socketName = String.format("scrcpy_%08x", scid);
 
         try {
-            log("Starting session: " + (tcpHost != null ? "TCP" : "USB"));
+            log("Starting session: " + target.type.name());
             org.scrcpyandroid.adb.AdbChannel openedChannel;
-            if (tcpHost != null) {
-                stage(str(R.string.stage_connecting_tcp, tcpHost, tcpPort));
-                Socket socket = new Socket();
-                socket.connect(new java.net.InetSocketAddress(tcpHost, tcpPort), 8000);
-                socket.setTcpNoDelay(true);
-                openedChannel = new TcpAdbChannel(socket);
-            } else {
+            if (target.type == ConnectionTarget.Type.USB) {
                 stage(str(R.string.stage_opening_usb));
                 UsbManager usbManager = (UsbManager) context.getSystemService(Context.USB_SERVICE);
                 if (usbManager == null) {
                     throw new IOException(str(R.string.usb_unavailable));
                 }
-                openedChannel = UsbAdb.openChannel(usbManager, usbDevice);
+                openedChannel = UsbAdb.openChannel(usbManager, target.usbDevice);
                 log("USB opened; ADB interface claimed");
+            } else {
+                stage(str(R.string.stage_connecting_tcp, target.host, target.port));
+                openedChannel = openTcpChannel(target.host, target.port);
             }
             synchronized (this) {
                 if (stopped) {
@@ -155,7 +170,20 @@ public final class ScrcpySession {
 
             stage(str(R.string.stage_preparing_key));
             AdbCrypto crypto = AdbKeys.loadOrCreate(context);
-            AdbConnection openedAdb = AdbConnection.create(openedChannel, crypto);
+            if (target.type == ConnectionTarget.Type.TLS && !AdbKeyCert.isTls13Supported()) {
+                throw new IOException(str(R.string.wifi_err_tls_requires_android_10));
+            }
+            AdbConnection openedAdb;
+            if (target.type == ConnectionTarget.Type.TLS) {
+                X509Certificate cert = AdbKeyCert.generateSelfSignedCert(
+                        crypto.getKeyPair(), "adb", System.currentTimeMillis());
+                SSLContext sslContext = AdbKeyCert.createClientSslContext(
+                        crypto.getKeyPair(), cert);
+                openedAdb = AdbConnection.create(
+                        openedChannel, crypto, sslContext, target.host, target.port);
+            } else {
+                openedAdb = AdbConnection.create(openedChannel, crypto);
+            }
             synchronized (this) {
                 if (stopped) {
                     openedAdb.close();
@@ -163,41 +191,52 @@ public final class ScrcpySession {
                 }
                 adb = openedAdb;
             }
-            openedAdb.setListener(new AdbConnection.Listener() {
-                @Override
-                public void onAuthRequested() {
-                    android.util.Log.i(TAG, "ADB AUTH token received: accept dialog on Sender");
-                    log(str(R.string.log_accept_usb_debug));
-                    post(() -> {
-                        if (!stopped && listener != null) {
-                            listener.onAuthRequired();
-                        }
-                    });
-                }
-
-                @Override
-                public void onDebug(String message) {
-                    log(message);
-                }
-
-                @Override
-                public void onError(String message) {
-                    log("ADB internal error: " + message);
-                }
-
-                @Override
-                public void onConnected(String banner) {
-                    log("ADB connected: " + banner);
-                }
-            });
+            attachAdbListener(openedAdb);
 
             stage(str(R.string.stage_authorizing_adb));
             log("Sending ADB CNXN v1.0.1, maxdata=" + AdbProtocol.CONNECT_MAXDATA);
             openedAdb.connect();
+            if (openedChannel instanceof TcpAdbChannel) {
+                ((TcpAdbChannel) openedChannel).setSoTimeout(0);
+            }
+            if (shouldQuerySenderDisplayName()) {
+                String deviceNameFromSettings = querySenderDeviceName(openedAdb);
+                updateSavedSenderDisplayName(deviceNameFromSettings != null
+                        ? deviceNameFromSettings
+                        : parseModelFromBanner(openedAdb.getDeviceBanner()));
+            }
             android.util.Log.i(TAG, "ADB CNXN ready");
             log("ADB connected");
             if (stopped) {
                 return;
+            }
+
+            if (target.type == ConnectionTarget.Type.TLS && target.enableQuickReconnect) {
+                openedAdb = switchTlsToTcp5555(openedAdb, openedChannel, crypto);
+                if (openedAdb == null || stopped) {
+                    return;
+                }
+                if (target != null && target.isWifi() && target.savedSenderId != null) {
+                    SavedSendersStore store = new SavedSendersStore(context);
+                    SavedSender existing = store.findById(target.savedSenderId);
+                    if (existing != null) {
+                        store.upsert(existing.withUpdatedConnection(
+                                existing.displayName,
+                                existing.mdnsServiceName,
+                                existing.lastIp,
+                                5555,
+                                existing.lastTlsPort,
+                                SavedSender.Mode.TCP_5555,
+                                System.currentTimeMillis()));
+                    }
+                }
+                ConnectionTarget newTarget = ConnectionTarget.tcp(target.host, 5555, target.savedSenderId, target.displayName);
+                this.target = newTarget;
+                post(() -> {
+                    if (!stopped && listener != null) {
+                        listener.onTargetChanged(newTarget);
+                    }
+                });
             }
 
             stage(str(R.string.stage_pushing_server));
@@ -259,6 +298,7 @@ public final class ScrcpySession {
             byte[] deviceNameBytes = video.readFully(DEVICE_NAME_LENGTH);
             android.util.Log.i(TAG, "Device meta received");
             String deviceName = parseDeviceName(deviceNameBytes);
+            updateSavedSenderDisplayName(deviceName);
             byte[] codecBytes = video.readFully(4);
             String codec = new String(codecBytes, StandardCharsets.US_ASCII);
             log("Video: " + codec + " / device: " + deviceName);
@@ -329,9 +369,32 @@ public final class ScrcpySession {
         } catch (Throwable t) {
             if (!stopped) {
                 android.util.Log.e(TAG, "Session failed", t);
-                String message = t.getMessage();
-                if (message == null || message.trim().isEmpty()) {
-                    message = t.toString();
+                boolean notPaired = false;
+                Throwable curr = t;
+                while (curr != null) {
+                    String msg = curr.getMessage();
+                    if (msg != null) {
+                        String lower = msg.toLowerCase(java.util.Locale.ROOT);
+                        if (lower.contains("certificate_unknown")
+                                || lower.contains("certificate unknown")
+                                || lower.contains("bad_certificate")
+                                || lower.contains("bad certificate")
+                                || lower.contains("unknown_ca")
+                                || lower.contains("unknown ca")) {
+                            notPaired = true;
+                            break;
+                        }
+                    }
+                    curr = curr.getCause();
+                }
+                String message;
+                if (notPaired) {
+                    message = str(R.string.wifi_err_not_paired);
+                } else {
+                    message = t.getMessage();
+                    if (message == null || message.trim().isEmpty()) {
+                        message = t.toString();
+                    }
                 }
                 fail(message);
             } else {
@@ -401,7 +464,7 @@ public final class ScrcpySession {
                 if (attempts == 1 || attempts % 20 == 0) {
                     android.util.Log.w(TAG, "open " + service + " failed (" + attempts + "): "
                             + e.getMessage());
-                    log("Esperando " + service + ": " + e.getMessage());
+                    log("Waiting for " + service + ": " + e.getMessage());
                 }
                 Thread.sleep(150);
             }
@@ -456,6 +519,169 @@ public final class ScrcpySession {
         drain.start();
     }
 
+    private TcpAdbChannel openTcpChannel(String host, int port) throws IOException {
+        Socket socket = new Socket();
+        synchronized (this) {
+            if (stopped) {
+                try {
+                    socket.close();
+                } catch (IOException ignored) {
+                }
+                throw new IOException("Session stopped");
+            }
+            pendingSocket = socket;
+        }
+        try {
+            socket.connect(new java.net.InetSocketAddress(host, port), 8000);
+            socket.setTcpNoDelay(true);
+            socket.setSoTimeout(12_000);
+            return new TcpAdbChannel(socket);
+        } catch (IOException e) {
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+            }
+            throw e;
+        } finally {
+            synchronized (this) {
+                if (pendingSocket == socket) {
+                    pendingSocket = null;
+                }
+            }
+        }
+    }
+
+    private void attachAdbListener(AdbConnection connection) {
+        connection.setListener(new AdbConnection.Listener() {
+            @Override
+            public void onAuthRequested() {
+                android.util.Log.i(TAG, "ADB AUTH token received: accept dialog on Sender");
+                log(str(target != null && target.isWifi()
+                        ? R.string.log_accept_wifi_debug : R.string.log_accept_usb_debug));
+                post(() -> {
+                    if (!stopped && listener != null) {
+                        listener.onAuthRequired();
+                    }
+                });
+            }
+
+            @Override
+            public void onDebug(String message) {
+                log(message);
+            }
+
+            @Override
+            public void onError(String message) {
+                log("ADB internal error: " + message);
+            }
+
+            @Override
+            public void onConnected(String banner) {
+                log("ADB connected: " + banner);
+            }
+        });
+    }
+
+    /**
+     * Switches a TLS Wireless Debugging session to plain TCP port 5555 so future
+     * reconnects can bypass TLS handshake overhead.
+     */
+    private AdbConnection switchTlsToTcp5555(AdbConnection tlsAdb,
+                                               org.scrcpyandroid.adb.AdbChannel tlsChannel,
+                                               AdbCrypto crypto)
+            throws IOException, InterruptedException {
+        log("Switching Sender ADB to tcpip:5555 for quick reconnect");
+        AdbStream tcpipStream = tlsAdb.open("tcpip:5555");
+        try {
+            while (!stopped) {
+                byte[] chunk = tcpipStream.read();
+                if (chunk == null) {
+                    break;
+                }
+            }
+        } catch (IOException ignored) {
+            // adbd commonly closes the stream abruptly while restarting on TCP 5555.
+        } finally {
+            closeQuietly(tcpipStream);
+        }
+
+        synchronized (this) {
+            if (adb == tlsAdb) {
+                adb = null;
+            }
+            if (channel == tlsChannel) {
+                channel = null;
+            }
+        }
+        try {
+            tlsAdb.close();
+        } catch (IOException ignored) {
+        }
+        try {
+            tlsChannel.close();
+        } catch (IOException ignored) {
+        }
+
+        if (stopped) {
+            return null;
+        }
+        Thread.sleep(600);
+        if (stopped) {
+            return null;
+        }
+
+        stage(str(R.string.stage_connecting_tcp, target.host, 5555));
+        TcpAdbChannel plainChannel = null;
+        IOException lastError = null;
+        for (int attempt = 1; attempt <= 4 && !stopped; attempt++) {
+            try {
+                plainChannel = openTcpChannel(target.host, 5555);
+                break;
+            } catch (IOException e) {
+                lastError = e;
+                if (attempt < 4 && !stopped) {
+                    Thread.sleep(400);
+                }
+            }
+        }
+        if (stopped) {
+            if (plainChannel != null) {
+                try {
+                    plainChannel.close();
+                } catch (IOException ignored) {
+                }
+            }
+            return null;
+        }
+        if (plainChannel == null) {
+            throw lastError != null
+                    ? lastError
+                    : new IOException(str(R.string.wifi_err_tcp5555_reconnect));
+        }
+
+        synchronized (this) {
+            if (stopped) {
+                plainChannel.close();
+                return null;
+            }
+            channel = plainChannel;
+        }
+        AdbConnection plainAdb = AdbConnection.create(plainChannel, crypto);
+        synchronized (this) {
+            if (stopped) {
+                plainAdb.close();
+                return null;
+            }
+            adb = plainAdb;
+        }
+        attachAdbListener(plainAdb);
+        stage(str(R.string.stage_authorizing_adb));
+        plainAdb.connect();
+        plainChannel.setSoTimeout(0);
+        log("ADB reconnected on plain TCP 5555");
+        return plainAdb;
+    }
+
     private String parseDeviceName(byte[] raw) {
         String banner = new String(raw, StandardCharsets.UTF_8).trim();
         int nul = banner.indexOf('\0');
@@ -463,7 +689,7 @@ public final class ScrcpySession {
             banner = banner.substring(0, nul);
         }
         if (banner.isEmpty()) {
-            return usbDevice != null ? UsbAdb.displayName(usbDevice) : (tcpHost + ":" + tcpPort);
+            return target != null ? target.label() : "";
         }
         String model = extractProperty(banner, "ro.product.model");
         if (model != null && !model.isEmpty()) {
@@ -518,7 +744,7 @@ public final class ScrcpySession {
 
     private void stage(String text) {
         android.util.Log.i(TAG, "STAGE: " + text);
-        log("FASE: " + text);
+        log(text);
         post(() -> {
             if (!stopped && listener != null) {
                 listener.onStage(text);
@@ -620,6 +846,60 @@ public final class ScrcpySession {
         }
     }
 
+    @androidx.annotation.Nullable
+    private static String parseModelFromBanner(@androidx.annotation.Nullable String banner) {
+        if (banner == null || banner.isEmpty()) {
+            return null;
+        }
+        for (String part : banner.split(";")) {
+            if (part.startsWith("ro.product.model=")) {
+                String val = part.substring("ro.product.model=".length()).trim();
+                return val.isEmpty() ? null : val;
+            }
+        }
+        return null;
+    }
+
+    private void updateSavedSenderDisplayName(@androidx.annotation.Nullable String resolvedName) {
+        if (target == null || !target.isWifi() || resolvedName == null) {
+            return;
+        }
+        String trimmed = resolvedName.trim();
+        if (trimmed.isEmpty()) {
+            return;
+        }
+        SavedSendersStore store = new SavedSendersStore(context);
+        SavedSender existing = target.savedSenderId != null
+                ? store.findById(target.savedSenderId)
+                : null;
+        if (existing == null && target.host != null) {
+            for (SavedSender candidate : store.loadAll()) {
+                if (target.host.equals(candidate.lastIp)) {
+                    existing = candidate;
+                    break;
+                }
+            }
+        }
+        if (existing == null) {
+            return;
+        }
+        boolean isDefault = existing.displayName == null
+                || existing.displayName.trim().isEmpty()
+                || existing.displayName.equals(existing.lastIp)
+                || existing.displayName.equals(existing.mdnsServiceName)
+                || existing.displayName.startsWith("adb-");
+        if (isDefault) {
+            store.upsert(existing.withUpdatedConnection(
+                    trimmed,
+                    existing.mdnsServiceName,
+                    existing.lastIp,
+                    existing.lastTcpPort,
+                    existing.lastTlsPort,
+                    existing.mode,
+                    existing.lastConnectedMs));
+        }
+    }
+
     /**
      * Only the atomic state change (stopped + detaching every resource) runs
      * under the monitor. The slow, blocking teardown (codec release, ADB/USB
@@ -638,8 +918,11 @@ public final class ScrcpySession {
         AdbStream oldShell;
         AdbConnection oldAdb;
         org.scrcpyandroid.adb.AdbChannel oldChannel;
+        Socket oldPendingSocket;
         synchronized (this) {
             stopped = true;
+            oldPendingSocket = pendingSocket;
+            pendingSocket = null;
             oldControls = controls;
             controls = null;
             oldDecoder = decoder;
@@ -683,6 +966,59 @@ public final class ScrcpySession {
                 oldChannel.close();
             } catch (IOException ignored) {
             }
+        }
+        if (oldPendingSocket != null) {
+            try {
+                oldPendingSocket.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    private boolean shouldQuerySenderDisplayName() {
+        if (target == null || !target.isWifi()) {
+            return false;
+        }
+        if (target.savedSenderId == null) {
+            return true;
+        }
+        SavedSendersStore store = new SavedSendersStore(context);
+        SavedSender existing = store.findById(target.savedSenderId);
+        if (existing == null) {
+            return true;
+        }
+        return existing.displayName == null
+                || existing.displayName.trim().isEmpty()
+                || existing.displayName.equals(existing.lastIp)
+                || existing.displayName.equals(existing.mdnsServiceName)
+                || existing.displayName.startsWith("adb-");
+    }
+
+    private static String querySenderDeviceName(AdbConnection connection) {
+        AdbStream stream = null;
+        try {
+            stream = connection.open("shell:settings get global device_name");
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            while (!stream.isClosed() && out.size() < 256) {
+                byte[] chunk = stream.read();
+                if (chunk == null || chunk.length == 0) {
+                    break;
+                }
+                out.write(chunk);
+            }
+            String raw = out.toString(StandardCharsets.UTF_8.name()).trim();
+            int nl = raw.indexOf('\n');
+            if (nl >= 0) {
+                raw = raw.substring(0, nl).trim();
+            }
+            if (raw.isEmpty() || "null".equalsIgnoreCase(raw)) {
+                return null;
+            }
+            return raw;
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            closeQuietly(stream);
         }
     }
 

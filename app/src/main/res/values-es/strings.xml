@@ -35,7 +35,7 @@
     <string name="keep_awake">Mantener el Emisor despierto</string>
     <string name="keep_awake_desc">Evita que la pantalla del Emisor se apague mientras está conectado.</string>
     <string name="stream_audio">Transmitir audio</string>
-    <string name="stream_audio_desc">Reenvía el audio del Emisor por USB (requiere Android 11+ en el Emisor).</string>
+    <string name="stream_audio_desc">Reenviar el audio del Emisor al Host</string>
 
     <string name="app_preferences_title">Preferencias de la app</string>
     <string name="theme_label">Tema</string>
@@ -66,6 +66,7 @@
 
     <string name="mirror_connecting">Conectando…</string>
     <string name="mirror_auth">Acepta el aviso \"¿Permitir depuración USB?\" en el Emisor y marca \"Permitir siempre desde este equipo\".</string>
+    <string name="mirror_auth_wifi">Acepta el aviso de autorización de depuración inalámbrica en el Emisor si aparece.</string>
     <string name="mirror_ready">Espejando</string>
     <string name="mirror_error">Error</string>
     <string name="mirror_exit">Salir</string>
@@ -116,6 +117,7 @@
     <string name="log_waiting_sender">Esperando a que vuelva el Emisor…</string>
     <string name="log_usb_recovery_failed">No se pudo recuperar el USB tras varios intentos</string>
     <string name="log_accept_usb_debug">Acepta el aviso de depuración USB en el Emisor</string>
+    <string name="log_accept_wifi_debug">Autorizando la depuración inalámbrica con el Emisor</string>
 
     <string-array name="resolution_labels">
         <item>Nativa del Emisor</item>
@@ -150,4 +152,89 @@
     <string name="cal_status_skipping">Mantén los 2 botones para saltar…</string>
     <string name="cal_status_closing">Mantén A para cerrar…</string>
     <string name="cal_done_title">Calibración guardada</string>
+
+    <!-- Wi-Fi Mirroring -->
+    <string name="subtitle_modes">Controla y espeja tu dispositivo Android por USB o Wi-Fi</string>
+    <string name="mode_usb">USB</string>
+    <string name="mode_wifi">Wi-Fi</string>
+    <string name="err_wifi_connect_failed">Error al conectar por Wi-Fi.</string>
+    <string name="wifi_title_searching">Conecta por Wi-Fi</string>
+    <string name="wifi_title_pair_needed">Emparejamiento necesario</string>
+    <string name="wifi_title_ready">Listo por Wi-Fi</string>
+    <string name="wifi_title_connecting">Conectando por Wi-Fi…</string>
+    <string name="wifi_title_offline">El Wi-Fi está desactivado</string>
+    <string name="wifi_title_error">Error de conexión</string>
+    <string name="wifi_chip_pair_needed">Sin emparejar</string>
+    <string name="wifi_chip_connecting">Conectando…</string>
+    <string name="wifi_chip_ready">Listo</string>
+    <string name="wifi_chip_offline">Sin red</string>
+    <string name="wifi_chip_error">Error</string>
+    <string name="wifi_status_searching">Buscando Emisores en la red local…\nActiva la Depuración inalámbrica en el Emisor o elige un Emisor abajo.</string>
+    <string name="wifi_status_offline">Conecta el Host a la misma red Wi-Fi que el Emisor.</string>
+    <string name="wifi_status_sender_ready">%1$s (%2$s)\nPulsa Conectar para iniciar el espejo.</string>
+    <string name="wifi_status_last_used">%1$s (%2$s) · Último usado\nPulsa Conectar o elige otro Emisor.</string>
+    <string name="wifi_status_pair_needed">%1$s (%2$s)\nEmpareja una vez usando el código de 6 dígitos de depuración inalámbrica.</string>
+    <string name="wifi_status_pairing">Intercambiando claves ADB con %1$s…</string>
+    <string name="wifi_status_connecting">Conectando con %1$s…</string>
+    <string name="wifi_sender_none">Ningún Emisor seleccionado</string>
+    <string name="wifi_sender_picker_cd">Emisor seleccionado: %1$s. Toca dos veces para elegir otro Emisor.</string>
+    <string name="wifi_connect">Conectar</string>
+    <string name="wifi_retry">Reintentar</string>
+    <string name="wifi_pair_button">Emparejar con código</string>
+    <string name="wifi_manual_button">IP manual</string>
+    <string name="wifi_quick_reconnect_short">Reconexión rápida</string>
+    <string name="step_wifi_1">Esperando Wi-Fi</string>
+    <string name="step_wifi_2">Detectado</string>
+    <string name="step_wifi_3">Conectar</string>
+    <string name="summary_sender">Emisor</string>
+    <string name="summary_pairing">Emparejamiento</string>
+    <string name="summary_paired">Emparejado</string>
+    <string name="summary_unpaired">Sin emparejar</string>
+    <string name="summary_quick_reconnect">Reconexión rápida</string>
+    <string name="summary_on">Activado</string>
+    <string name="summary_off">Desactivado</string>
+    <string name="wifi_sheet_title">Elige un Emisor</string>
+    <string name="wifi_sheet_discovered">Detectados cerca</string>
+    <string name="wifi_sheet_saved">Emisores guardados</string>
+    <string name="wifi_sheet_scanning">Buscando…</string>
+    <string name="wifi_sheet_empty">Aún no se detectan Emisores. Comprueba que ambos dispositivos estén en el mismo Wi-Fi y con la depuración inalámbrica activada en el Emisor.</string>
+    <string name="wifi_badge_paired">Emparejado</string>
+    <string name="wifi_badge_pair_needed">Emparejar</string>
+    <string name="wifi_badge_quick_reconnect">Rec. rápida</string>
+    <string name="wifi_badge_last_used">Último</string>
+    <string name="wifi_forget_sender_cd">Olvidar %1$s</string>
+    <string name="wifi_pair_title">Emparejar con el Emisor</string>
+    <string name="wifi_pair_steps">1. En el Emisor, abre Ajustes → Opciones de desarrollador → Depuración inalámbrica y actívala.\n2. Pulsa \"Emparejar dispositivo con código de emparejamiento\".\n3. Introduce el código de 6 dígitos y la IP:puerto que muestra el Emisor.</string>
+    <string name="wifi_pair_code_hint">Código de emparejamiento (6 dígitos)</string>
+    <string name="wifi_pair_address_hint">IP:puerto de emparejamiento (ej. 192.168.1.42:37123)</string>
+    <string name="wifi_pair_autodetected">Detectado automáticamente en la red</string>
+    <string name="wifi_pair_submit">Emparejar</string>
+    <string name="wifi_pair_success">Emparejado con %1$s</string>
+    <string name="wifi_pair_requires_android_12">Emparejar con código requiere Android 12 o superior en el Host. Aún puedes conectar usando Pasar a Wi-Fi desde USB o IP manual.</string>
+    <string name="wifi_manual_title">Conectar por dirección IP</string>
+    <string name="wifi_manual_desc">Introduce la dirección IP y el puerto mostrados en Depuración inalámbrica del Emisor (o el puerto 5555 si Reconexión rápida está activa).</string>
+    <string name="wifi_manual_ip_hint">Dirección IP</string>
+    <string name="wifi_manual_port_hint">Puerto</string>
+    <string name="wifi_manual_label_hint">Nombre (opcional)</string>
+    <string name="wifi_options_title">Conexión Wi-Fi</string>
+    <string name="wifi_quick_reconnect_title">Reconexión rápida</string>
+    <string name="wifi_quick_reconnect_desc">Mantiene el puerto ADB 5555 abierto en el Emisor hasta que se reinicie, permitiendo reconectar en 1 toque aunque cambie el Wi-Fi. El tráfico en el puerto 5555 viaja sin cifrar en tu red local.</string>
+    <string name="button_switch_wifi">Pasar a Wi-Fi</string>
+    <string name="switch_wifi_dialog_title">¿Pasar a Wi-Fi?</string>
+    <string name="switch_wifi_dialog_msg">Esto activa ADB inalámbrico (puerto 5555) en el Emisor usando el cable USB para que puedas desconectarlo y espejar por Wi-Fi.</string>
+    <string name="switch_wifi_confirm">Pasar</string>
+    <string name="switch_wifi_working">Activando ADB por Wi-Fi en el Emisor…</string>
+    <string name="switch_wifi_ready">Wi-Fi listo en %1$s. Desenchufa el cable y pulsa Conectar.</string>
+    <string name="switch_wifi_no_ip">No se pudo detectar la IP Wi-Fi del Emisor. Conecta ambos dispositivos a la misma red Wi-Fi e inténtalo de nuevo.</string>
+    <string name="wifi_err_invalid_code">Introduce un código válido de 6 dígitos.</string>
+    <string name="wifi_err_invalid_address">Introduce una IP:puerto válida (por ejemplo, 192.168.1.42:37123).</string>
+    <string name="wifi_err_pair_failed">Error al emparejar. Comprueba el código de 6 dígitos e inténtalo de nuevo.</string>
+    <string name="wifi_err_connect_refused">No se pudo contactar con el Emisor. Comprueba que la depuración inalámbrica esté activa y ambos compartan el mismo Wi-Fi.</string>
+    <string name="wifi_err_port_changed">Puerto no disponible. Si el Emisor se reinició o cambió de Wi-Fi, elige el Emisor actualizado o activa Reconexión rápida.</string>
+    <string name="wifi_err_not_paired">El Emisor rechazó la conexión Wi-Fi. Empareja primero este Host usando \"Emparejar con código\".</string>
+    <string name="quick_reconnect_button_label">Rec. rápida: %1$s</string>
+    <string name="wifi_err_tls_requires_android_10">La depuración inalámbrica (TLS) requiere Android 10 o superior en el Host. Usa Cambiar a Wi-Fi desde USB o el puerto 5555.</string>
+    <string name="wifi_err_tcp5555_reconnect">No se pudo reconectar por el puerto TCP 5555.</string>
+    <string name="wifi_status_waiting_port">Emparejado con %1$s — esperando puerto de depuración inalámbrica…</string>
+    <string name="switch_wifi_interrupted">El cambio a Wi-Fi fue interrumpido.</string>
 </resources>
