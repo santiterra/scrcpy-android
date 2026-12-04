@@ -31,7 +31,7 @@ public final class ControlWriter {
     public static final int TYPE_UHID_DESTROY = 14;
 
     public static byte[] truncateUtf8(String text, int maxBytes) {
-        if (text == null || text.isEmpty()) {
+        if (text == null || text.isEmpty() || maxBytes <= 0) {
             return new byte[0];
         }
         byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
@@ -43,22 +43,8 @@ public final class ControlWriter {
         while (len > 0 && (utf8[len] & 0xC0) == 0x80) {
             len--;
         }
-        if (len > 0) {
-            byte lead = utf8[len - 1];
-            int expectedBytes = 1;
-            if ((lead & 0xE0) == 0xC0) {
-                expectedBytes = 2;
-            } else if ((lead & 0xF0) == 0xE0) {
-                expectedBytes = 3;
-            } else if ((lead & 0xF8) == 0xF0) {
-                expectedBytes = 4;
-            }
-            if (expectedBytes > (utf8.length - (len - 1))) {
-                len--;
-            }
-        }
-        byte[] truncated = new byte[Math.max(0, len)];
-        System.arraycopy(utf8, 0, truncated, 0, truncated.length);
+        byte[] truncated = new byte[len];
+        System.arraycopy(utf8, 0, truncated, 0, len);
         return truncated;
     }
 

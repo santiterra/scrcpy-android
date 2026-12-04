@@ -141,6 +141,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     private GestureDetector gestureDetector;
     private float initialPanX = 0f;
     private float initialPanY = 0f;
+    private boolean panAnchorValid = false;
     private long lastStatsTime = 0;
     private long lastStatsBytes = 0;
     private long lastStatsRendered = 0;
@@ -218,6 +219,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                 target = ConnectionTarget.usb(grantedDevice);
                 recovering = false;
                 handler.removeCallbacks(recoveryPoll);
+                appendLog(getString(R.string.log_opening_after_permission));
                 startSession(surfaceView.getHolder().getSurface());
             } else {
                 showUsbFailure();
@@ -330,6 +332,32 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             buttonMute.setVisibility(View.GONE);
         }
 
+        View rootView = findViewById(R.id.root);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, insets) -> {
+            androidx.core.graphics.Insets sysInsets = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            androidx.core.graphics.Insets imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
+            int bottomOffset = Math.max(sysInsets.bottom, imeInsets.bottom);
+            imeBar.setTranslationY(-bottomOffset);
+            float density = getResources().getDisplayMetrics().density;
+            int hudMarginTop = Math.max(sysInsets.top, Math.round(24 * density));
+            int hudMarginEnd = Math.max(sysInsets.right, Math.round(12 * density));
+            if (statsHud.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
+                android.widget.FrameLayout.LayoutParams lp =
+                        (android.widget.FrameLayout.LayoutParams) statsHud.getLayoutParams();
+                lp.topMargin = hudMarginTop;
+                lp.setMarginEnd(hudMarginEnd);
+                statsHud.setLayoutParams(lp);
+            }
+            if (buttonExitZoom.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
+                android.widget.FrameLayout.LayoutParams lp =
+                        (android.widget.FrameLayout.LayoutParams) buttonExitZoom.getLayoutParams();
+                lp.bottomMargin = sysInsets.bottom + Math.round(20 * density);
+                buttonExitZoom.setLayoutParams(lp);
+            }
+            return insets;
+        });
+
         toolbarScrim.setOnClickListener(v -> setToolbarVisible(false));
         toolbar.setOnClickListener(v -> setToolbarVisible(false));
 
@@ -412,12 +440,24 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                 gestureDetector.onTouchEvent(event);
                 int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
-                    initialPanX = event.getX() - surfaceView.getPanX();
-                    initialPanY = event.getY() - surfaceView.getPanY();
-                } else if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
-                    float panX = event.getX() - initialPanX;
-                    float panY = event.getY() - initialPanY;
-                    surfaceView.setZoomAndPan(surfaceView.getZoomScale(), panX, panY);
+                    initialPanX = event.getRawX() - surfaceView.getPanX();
+                    initialPanY = event.getRawY() - surfaceView.getPanY();
+                    panAnchorValid = true;
+                } else if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
+                    panAnchorValid = false;
+                } else if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1
+                        && !scaleGestureDetector.isInProgress()) {
+                    if (!panAnchorValid) {
+                        initialPanX = event.getRawX() - surfaceView.getPanX();
+                        initialPanY = event.getRawY() - surfaceView.getPanY();
+                        panAnchorValid = true;
+                    } else {
+                        float panX = event.getRawX() - initialPanX;
+                        float panY = event.getRawY() - initialPanY;
+                        surfaceView.setZoomAndPan(surfaceView.getZoomScale(), panX, panY);
+                    }
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    panAnchorValid = false;
                 }
                 return true;
             }
@@ -472,6 +512,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             if (statsVisible) {
                 lastStatsTime = 0;
                 lastStatsBytes = 0;
+                lastStatsRendered = 0;
                 lastStatsDropped = 0;
                 handler.post(statsRunnable);
             }
@@ -533,12 +574,13 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                 updatingIme = true;
                 String text = s.toString();
                 if (text.isEmpty()) {
-                    tapKey(KEYCODE_BACK_ANDROID);
+                    tapKey(KeyEvent.KEYCODE_DEL);
                     imeInput.setText(" ");
                     imeInput.setSelection(1);
                 } else if (!text.startsWith(" ")) {
-                    imeInput.setText(" " + text);
-                    imeInput.setSelection(imeInput.length());
+                    withControls(c -> c.sendText(text));
+                    imeInput.setText(" ");
+                    imeInput.setSelection(1);
                 } else {
                     String added = text.substring(1);
                     if (!added.isEmpty()) {
@@ -854,6 +896,17 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                             senderScreenOff = true;
                             buttonScreenPower.setText(R.string.mirror_screen_on);
                             withControls(c -> c.sendDisplayPower(false));
+                        } else {
+                            senderScreenOff = false;
+                            buttonScreenPower.setText(R.string.mirror_screen_off);
+                        }
+                        if (statsVisible) {
+                            handler.removeCallbacks(statsRunnable);
+                            lastStatsTime = 0;
+                            lastStatsBytes = 0;
+                            lastStatsRendered = 0;
+                            lastStatsDropped = 0;
+                            handler.post(statsRunnable);
                         }
                     }
                     if (getIntent().getBooleanExtra(EXTRA_TEST_GAMEPAD, false) && isDebuggable()) {

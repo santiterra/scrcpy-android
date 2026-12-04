@@ -79,13 +79,10 @@
     <string name="mirror_vol_down">Vol −</string>
     <string name="mirror_notifications">Notif.</string>
     <string name="mirror_menu">Menú</string>
-    <string name="mirror_text">Texto</string>
     <string name="gamepad_status_none">Mando: —</string>
     <string name="gamepad_status_on">Mando: %1$s</string>
     <string name="gamepad_attached">Mando reenviado al Emisor: %1$s</string>
     <string name="gamepad_default_name">Mando</string>
-    <string name="send_text_title">Enviar texto al Emisor</string>
-    <string name="send">Enviar</string>
 
     <string name="usb_permission_denied">Permiso USB denegado. Vuelve a intentarlo y acepta el aviso de Android.</string>
     <string name="no_device">No hay ningún dispositivo ADB conectado.</string>

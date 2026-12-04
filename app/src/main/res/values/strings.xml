@@ -97,14 +97,11 @@
     <string name="mirror_vol_down">Vol −</string>
     <string name="mirror_notifications">Notif.</string>
     <string name="mirror_menu">Menu</string>
-    <string name="mirror_text">Text</string>
     <string name="gamepad_status_none">Gamepad: —</string>
     <string name="gamepad_status_on">Gamepad: %1$s</string>
     <string name="gamepad_attached">Gamepad forwarded to Sender: %1$s</string>
     <string name="gamepad_default_name">Gamepad</string>
     <string name="gamepad_row_label" translatable="false">%1$s\n%2$04x:%3$04x</string>
-    <string name="send_text_title">Send text to Sender</string>
-    <string name="send">Send</string>
 
     <string name="usb_permission_denied">USB permission denied. Try again and accept the Android prompt.</string>
     <string name="no_device">No ADB device connected.</string>

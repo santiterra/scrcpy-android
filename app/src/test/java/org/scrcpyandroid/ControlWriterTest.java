@@ -35,6 +35,10 @@ public class ControlWriterTest {
         String emoji = "😀🚀";
         byte[] truncatedEmoji = ControlWriter.truncateUtf8(emoji, 4); // '😀' is 4 bytes
         assertEquals("😀", new String(truncatedEmoji, StandardCharsets.UTF_8));
+
+        // Zero and negative maxBytes
+        assertEquals(0, ControlWriter.truncateUtf8("abc", 0).length);
+        assertEquals(0, ControlWriter.truncateUtf8("abc", -5).length);
     }
 
     @Test

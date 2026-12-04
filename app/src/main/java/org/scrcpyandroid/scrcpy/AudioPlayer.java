@@ -91,7 +91,7 @@ public final class AudioPlayer {
                 return;
             }
 
-            if (appContext != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            if (appContext != null) {
                 audioManager = (android.media.AudioManager) appContext.getSystemService(Context.AUDIO_SERVICE);
                 if (audioManager != null) {
                     audioAttributes = new AudioAttributes.Builder()
@@ -114,7 +114,10 @@ public final class AudioPlayer {
                                 applyVolume();
                             })
                             .build();
-                    audioManager.requestAudioFocus(focusRequest);
+                    int focusResult = audioManager.requestAudioFocus(focusRequest);
+                    if (focusResult != android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                        focusPaused = true;
+                    }
                 }
             }
 
@@ -180,7 +183,7 @@ public final class AudioPlayer {
                 } catch (RuntimeException ignored) {
                 }
             }
-            if (audioManager != null && focusRequest != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            if (audioManager != null && focusRequest != null) {
                 try {
                     audioManager.abandonAudioFocusRequest(focusRequest);
                 } catch (RuntimeException ignored) {

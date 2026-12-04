@@ -332,6 +332,7 @@
             android:layout_weight="1"
             android:background="@drawable/bg_overlay"
             android:hint="@string/mirror_keyboard_hint"
+            android:importantForAutofill="no"
             android:inputType="text|textNoSuggestions"
             android:paddingHorizontal="12dp"
             android:paddingVertical="10dp"
