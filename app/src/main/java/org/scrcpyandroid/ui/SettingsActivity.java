@@ -42,10 +42,14 @@ public class SettingsActivity extends AppCompatActivity {
 
     private Spinner resolutionSpinner;
     private Spinner bitrateSpinner;
+    private Spinner videoCodecSpinner;
+    private Spinner maxFpsSpinner;
+    private Spinner audioCodecSpinner;
     private Spinner themeSpinner;
     private Spinner languageSpinner;
     private MaterialSwitch stayAwakeSwitch;
     private MaterialSwitch audioSwitch;
+    private MaterialSwitch virtualDisplaySwitch;
     private MaterialSwitch quickReconnectSwitch;
     private LinearLayout gamepadList;
     private InputManager inputManager;
@@ -135,15 +139,22 @@ public class SettingsActivity extends AppCompatActivity {
 
         resolutionSpinner = findViewById(R.id.spinner_resolution);
         bitrateSpinner = findViewById(R.id.spinner_bitrate);
+        videoCodecSpinner = findViewById(R.id.spinner_video_codec);
+        maxFpsSpinner = findViewById(R.id.spinner_max_fps);
+        audioCodecSpinner = findViewById(R.id.spinner_audio_codec);
         themeSpinner = findViewById(R.id.spinner_theme);
         languageSpinner = findViewById(R.id.spinner_language);
         stayAwakeSwitch = findViewById(R.id.switch_awake);
         audioSwitch = findViewById(R.id.switch_audio);
+        virtualDisplaySwitch = findViewById(R.id.switch_virtual_display);
         quickReconnectSwitch = findViewById(R.id.switch_wifi_quick_reconnect);
         gamepadList = findViewById(R.id.gamepad_list);
 
         setupSpinner(resolutionSpinner, R.array.resolution_labels, MainActivity.PREF_RESOLUTION, 3);
         setupSpinner(bitrateSpinner, R.array.bitrate_labels, MainActivity.PREF_BITRATE, 0);
+        setupSpinner(videoCodecSpinner, R.array.video_codec_labels, MainActivity.PREF_VIDEO_CODEC, 0);
+        setupSpinner(maxFpsSpinner, R.array.fps_labels, MainActivity.PREF_MAX_FPS, 1);
+        setupSpinner(audioCodecSpinner, R.array.audio_codec_labels, MainActivity.PREF_AUDIO_CODEC, 0);
         setupThemeSpinner(prefs);
         setupLanguageSpinner();
 
@@ -151,9 +162,17 @@ public class SettingsActivity extends AppCompatActivity {
         stayAwakeSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
                 prefs.edit().putBoolean(MainActivity.PREF_STAY_AWAKE, isChecked).apply());
 
-        audioSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_AUDIO, true));
-        audioSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
-                prefs.edit().putBoolean(MainActivity.PREF_AUDIO, isChecked).apply());
+        boolean audioEnabled = prefs.getBoolean(MainActivity.PREF_AUDIO, true);
+        audioSwitch.setChecked(audioEnabled);
+        audioCodecSpinner.setEnabled(audioEnabled);
+        audioSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            prefs.edit().putBoolean(MainActivity.PREF_AUDIO, isChecked).apply();
+            audioCodecSpinner.setEnabled(isChecked);
+        });
+
+        virtualDisplaySwitch.setChecked(prefs.getBoolean(MainActivity.PREF_VIRTUAL_DISPLAY, false));
+        virtualDisplaySwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(MainActivity.PREF_VIRTUAL_DISPLAY, isChecked).apply());
 
         if (quickReconnectSwitch != null) {
             quickReconnectSwitch.setChecked(SavedSendersStore.isQuickReconnectEnabled(this));
