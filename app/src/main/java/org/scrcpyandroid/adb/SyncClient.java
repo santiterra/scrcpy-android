@@ -63,7 +63,7 @@ public final class SyncClient {
                 String message = responseLength > 0
                         ? new String(reader.readFully(responseLength), StandardCharsets.UTF_8)
                         : id;
-                throw new IOException("adb push falló: " + message);
+                throw new IOException("adb push failed: " + message);
             }
 
             byte[] quit = new byte[8];
@@ -85,5 +85,55 @@ public final class SyncClient {
         buffer[offset + 1] = (byte) (value >>> 8);
         buffer[offset + 2] = (byte) (value >>> 16);
         buffer[offset + 3] = (byte) (value >>> 24);
+    }
+
+    public static long statSize(AdbConnection adb, String remotePath) throws IOException, InterruptedException {
+        AdbStream stream = adb.open("sync:");
+        try {
+            StreamReader reader = new StreamReader(stream);
+            byte[] pathBytes = remotePath.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+            byte[] send = new byte[8 + pathBytes.length];
+            send[0] = 'S';
+            send[1] = 'T';
+            send[2] = 'A';
+            send[3] = 'T';
+            putIntLittleEndian(send, 4, pathBytes.length);
+            System.arraycopy(pathBytes, 0, send, 8, pathBytes.length);
+            stream.write(send);
+
+            byte[] resp = reader.readFully(16);
+
+            byte[] quit = new byte[8];
+            quit[0] = 'Q';
+            quit[1] = 'U';
+            quit[2] = 'I';
+            quit[3] = 'T';
+            stream.write(quit);
+
+            return parseStatSize(resp);
+        } finally {
+            try {
+                stream.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    public static long parseStatSize(byte[] response) {
+        if (response == null || response.length < 16) {
+            return -1L;
+        }
+        if (response[0] != 'S' || response[1] != 'T' || response[2] != 'A' || response[3] != 'T') {
+            return -1L;
+        }
+        int mode = (response[4] & 0xFF) | ((response[5] & 0xFF) << 8) | ((response[6] & 0xFF) << 16) | ((response[7] & 0xFF) << 24);
+        int size = (response[8] & 0xFF) | ((response[9] & 0xFF) << 8) | ((response[10] & 0xFF) << 16) | ((response[11] & 0xFF) << 24);
+        int mtime = (response[12] & 0xFF) | ((response[13] & 0xFF) << 8) | ((response[14] & 0xFF) << 16) | ((response[15] & 0xFF) << 24);
+
+        if (mode == 0 && size == 0 && mtime == 0) {
+            return -1L;
+        }
+        return size & 0xFFFFFFFFL;
     }
 }
