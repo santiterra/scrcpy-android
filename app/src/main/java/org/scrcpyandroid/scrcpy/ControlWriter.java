@@ -30,6 +30,53 @@ public final class ControlWriter {
     public static final int TYPE_UHID_INPUT = 13;
     public static final int TYPE_UHID_DESTROY = 14;
 
+    public static byte[] truncateUtf8(String text, int maxBytes) {
+        if (text == null || text.isEmpty()) {
+            return new byte[0];
+        }
+        byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
+        if (utf8.length <= maxBytes) {
+            return utf8;
+        }
+        int len = maxBytes;
+        // Back up over UTF-8 continuation bytes: (b & 0xC0) == 0x80
+        while (len > 0 && (utf8[len] & 0xC0) == 0x80) {
+            len--;
+        }
+        if (len > 0) {
+            byte lead = utf8[len - 1];
+            int expectedBytes = 1;
+            if ((lead & 0xE0) == 0xC0) {
+                expectedBytes = 2;
+            } else if ((lead & 0xF0) == 0xE0) {
+                expectedBytes = 3;
+            } else if ((lead & 0xF8) == 0xF0) {
+                expectedBytes = 4;
+            }
+            if (expectedBytes > (utf8.length - (len - 1))) {
+                len--;
+            }
+        }
+        byte[] truncated = new byte[Math.max(0, len)];
+        System.arraycopy(utf8, 0, truncated, 0, truncated.length);
+        return truncated;
+    }
+
+    public static byte[] encodeSetClipboard(long sequence, String text, boolean paste) {
+        byte[] utf8 = truncateUtf8(text != null ? text : "", 256 * 1024);
+        ByteBuffer b = ByteBuffer.allocate(1 + 8 + 1 + 4 + utf8.length).order(ByteOrder.BIG_ENDIAN);
+        b.put((byte) TYPE_SET_CLIPBOARD);
+        b.putLong(sequence);
+        b.put((byte) (paste ? 1 : 0));
+        b.putInt(utf8.length);
+        b.put(utf8);
+        return b.array();
+    }
+
+    public void sendSetClipboard(long sequence, String text, boolean paste) {
+        enqueue(encodeSetClipboard(sequence, text, paste));
+    }
+
     public static final int ACTION_DOWN = 0;
     public static final int ACTION_UP = 1;
     public static final int ACTION_MOVE = 2;
@@ -98,12 +145,7 @@ public final class ControlWriter {
     }
 
     public void sendText(String text) {
-        byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
-        if (utf8.length > 300) {
-            byte[] truncated = new byte[300];
-            System.arraycopy(utf8, 0, truncated, 0, 300);
-            utf8 = truncated;
-        }
+        byte[] utf8 = truncateUtf8(text, 300);
         ByteBuffer b = ByteBuffer.allocate(5 + utf8.length).order(ByteOrder.BIG_ENDIAN);
         b.put((byte) TYPE_INJECT_TEXT);
         b.putInt(utf8.length);
@@ -175,12 +217,7 @@ public final class ControlWriter {
 
     /** Creates a virtual HID device on the target (scrcpy UHID protocol). */
     public void sendUhidCreate(int id, int vendorId, int productId, String name, byte[] reportDescriptor) {
-        byte[] nameBytes = name.getBytes(StandardCharsets.UTF_8);
-        if (nameBytes.length > 127) {
-            byte[] truncated = new byte[127];
-            System.arraycopy(nameBytes, 0, truncated, 0, 127);
-            nameBytes = truncated;
-        }
+        byte[] nameBytes = truncateUtf8(name, 127);
         int size = 1 + 2 + 2 + 2 + 1 + nameBytes.length + 2 + reportDescriptor.length;
         ByteBuffer b = ByteBuffer.allocate(size).order(ByteOrder.BIG_ENDIAN);
         b.put((byte) TYPE_UHID_CREATE);

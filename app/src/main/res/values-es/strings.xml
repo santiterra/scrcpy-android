@@ -237,4 +237,24 @@
     <string name="wifi_err_tcp5555_reconnect">No se pudo reconectar por el puerto TCP 5555.</string>
     <string name="wifi_status_waiting_port">Emparejado con %1$s — esperando puerto de depuración inalámbrica…</string>
     <string name="switch_wifi_interrupted">El cambio a Wi-Fi fue interrumpido.</string>
+    <string name="turn_screen_off">Apagar pantalla del Emisor al conectar</string>
+    <string name="turn_screen_off_desc">Apaga la pantalla física del Emisor apenas comienza el espejo.</string>
+    <string name="power_off_on_close">Apagar Emisor al desconectar</string>
+    <string name="power_off_on_close_desc">Apaga la pantalla del Emisor al cerrar la sesión de espejo.</string>
+    <string name="clipboard_sync">Sincronizar portapapeles</string>
+    <string name="clipboard_sync_desc">Sincroniza automáticamente el texto del portapapeles entre Host y Emisor.</string>
+    <string name="mirror_screen_off">Apagar pant.</string>
+    <string name="mirror_screen_on">Encender pant.</string>
+    <string name="mirror_mute">Silenciar</string>
+    <string name="mirror_unmute">Activar audio</string>
+    <string name="mirror_stats">Stats</string>
+    <string name="mirror_stats_format">%1$d fps · %2$.1f Mbps · %3$d desc.</string>
+    <string name="mirror_paste">Pegar</string>
+    <string name="mirror_keyboard">Teclado</string>
+    <string name="mirror_keyboard_hint">Escribe para enviar al Emisor…</string>
+    <string name="mirror_scale_fit">Ajustar</string>
+    <string name="mirror_scale_fill">Rellenar</string>
+    <string name="mirror_scale_stretch">Estirar</string>
+    <string name="mirror_zoom">Zoom</string>
+    <string name="mirror_zoom_exit">Salir zoom (%1$.1fx)</string>
 </resources>
