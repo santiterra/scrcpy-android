@@ -243,6 +243,7 @@
     <string name="notif_mirror_text">Conectado a %1$s</string>
     <string name="notif_action_disconnect">Desconectar</string>
     <string name="notif_action_screen_off">Apagar pantalla</string>
+    <string name="notif_action_screen_on">Encender pantalla</string>
     <string name="mirror_pip">PiP</string>
     <string name="wifi_pair_mode_qr">Código QR</string>
     <string name="wifi_pair_mode_code">Código de 6 dígitos</string>

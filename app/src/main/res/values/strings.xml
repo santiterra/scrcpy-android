@@ -274,6 +274,7 @@
     <string name="notif_mirror_text">Connected to %1$s</string>
     <string name="notif_action_disconnect">Disconnect</string>
     <string name="notif_action_screen_off">Screen Off</string>
+    <string name="notif_action_screen_on">Screen On</string>
     <string name="mirror_pip">PiP</string>
     <string name="wifi_pair_mode_qr">QR code</string>
     <string name="wifi_pair_mode_code">6-digit code</string>

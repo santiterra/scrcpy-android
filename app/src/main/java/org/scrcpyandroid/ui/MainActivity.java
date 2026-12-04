@@ -768,6 +768,8 @@ public class MainActivity extends AppCompatActivity {
     private void refreshDevice() {
         if (usbManager == null) {
             selected = null;
+            usbStatus.setOnClickListener(null);
+            usbStatus.setClickable(false);
             if (!wifiMode) {
                 clearStatus();
                 usbStatus.setText(R.string.usb_unavailable);
@@ -781,6 +783,8 @@ public class MainActivity extends AppCompatActivity {
         List<UsbAdb.DeviceInfo> devices = UsbAdb.findAdbDevices(usbManager);
         if (devices.isEmpty()) {
             selected = null;
+            usbStatus.setOnClickListener(null);
+            usbStatus.setClickable(false);
             if (!wifiMode) {
                 clearStatus();
                 usbStatus.setText(R.string.usb_not_found);

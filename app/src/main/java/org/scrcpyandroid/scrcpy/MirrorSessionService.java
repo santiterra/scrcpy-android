@@ -54,6 +54,7 @@ public class MirrorSessionService extends Service {
                 if (cw != null) {
                     senderScreenOff = !senderScreenOff;
                     cw.sendDisplayPower(!senderScreenOff);
+                    updateNotification();
                 }
             }
         }
@@ -102,7 +103,7 @@ public class MirrorSessionService extends Service {
                 startForeground(NOTIF_ID, notification);
             }
         } catch (SecurityException | IllegalStateException e) {
-            // Ignored if permissions or foreground restrictions fail
+            stopSelf();
         }
         return START_NOT_STICKY;
     }
@@ -148,6 +149,9 @@ public class MirrorSessionService extends Service {
         String title = getString(R.string.notif_mirror_title);
         String text = getString(R.string.notif_mirror_text, displayName);
 
+        int screenActionLabel = senderScreenOff
+                ? R.string.notif_action_screen_on
+                : R.string.notif_action_screen_off;
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setContentTitle(title)
                 .setContentText(text)
@@ -155,7 +159,7 @@ public class MirrorSessionService extends Service {
                 .setContentIntent(contentPi)
                 .setOngoing(true)
                 .addAction(R.drawable.ic_close, getString(R.string.notif_action_disconnect), discPi)
-                .addAction(R.drawable.ic_settings, getString(R.string.notif_action_screen_off), screenPi)
+                .addAction(R.drawable.ic_settings, getString(screenActionLabel), screenPi)
                 .build();
     }
 

@@ -605,6 +605,15 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        if (isInPictureInPictureMode()) {
+            stopSession(true);
+            finish();
+        }
+    }
+
+    @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, android.content.res.Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
         if (isInPictureInPictureMode) {
