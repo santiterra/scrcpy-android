@@ -189,9 +189,17 @@ public final class AudioPlayer {
                             ByteBuffer inBuf = codec.getInputBuffer(inputIndex);
                             if (inBuf != null) {
                                 inBuf.clear();
-                                inBuf.put(payload, 0, size);
-                                long nowUs = System.nanoTime() / 1000;
-                                codec.queueInputBuffer(inputIndex, 0, size, nowUs, 0);
+                                if (inBuf.remaining() >= size) {
+                                    inBuf.put(payload, 0, size);
+                                    long nowUs = System.nanoTime() / 1000;
+                                    codec.queueInputBuffer(inputIndex, 0, size, nowUs, 0);
+                                } else {
+                                    android.util.Log.w(TAG, "Audio packet exceeds codec input buffer ("
+                                            + size + " > " + inBuf.remaining() + "); dropping packet");
+                                    codec.queueInputBuffer(inputIndex, 0, 0, 0, 0);
+                                }
+                            } else {
+                                codec.queueInputBuffer(inputIndex, 0, 0, 0, 0);
                             }
                         }
                         while (true) {
@@ -199,13 +207,13 @@ public final class AudioPlayer {
                             if (outIndex >= 0) {
                                 ByteBuffer outBuf = codec.getOutputBuffer(outIndex);
                                 if (outBuf != null && bufferInfo.size > 0) {
-                                    byte[] chunk = new byte[bufferInfo.size];
                                     outBuf.position(bufferInfo.offset);
                                     outBuf.limit(bufferInfo.offset + bufferInfo.size);
-                                    outBuf.get(chunk);
-                                    track.write(chunk, 0, chunk.length);
+                                    track.write(outBuf, bufferInfo.size, AudioTrack.WRITE_BLOCKING);
                                 }
                                 codec.releaseOutputBuffer(outIndex, false);
+                            } else if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                                continue;
                             } else {
                                 break;
                             }
@@ -221,6 +229,9 @@ public final class AudioPlayer {
             if (codec != null) {
                 try {
                     codec.stop();
+                } catch (RuntimeException ignored) {
+                }
+                try {
                     codec.release();
                 } catch (RuntimeException ignored) {
                 }

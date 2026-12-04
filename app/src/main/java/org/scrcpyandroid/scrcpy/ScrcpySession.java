@@ -1094,7 +1094,7 @@ public final class ScrcpySession {
                             break;
                         }
                         out.write(chunk);
-                        if (out.size() > 64 * 1024) {
+                        if (out.size() > 256 * 1024) {
                             break;
                         }
                     }
