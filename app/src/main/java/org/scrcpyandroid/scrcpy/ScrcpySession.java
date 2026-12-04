@@ -300,9 +300,10 @@ public final class ScrcpySession {
             String deviceName = parseDeviceName(deviceNameBytes);
             updateSavedSenderDisplayName(deviceName);
             byte[] codecBytes = video.readFully(4);
-            String codec = new String(codecBytes, StandardCharsets.US_ASCII);
+            String rawCodec = new String(codecBytes, StandardCharsets.US_ASCII).replace("\0", "").trim();
+            String codec = rawCodec.isEmpty() ? "h264" : rawCodec;
             log("Video: " + codec + " / device: " + deviceName);
-            if (!"h264".equals(codec)) {
+            if (!"h264".equals(codec) && !"h265".equals(codec) && !"hevc".equals(codec) && !"av1".equals(codec)) {
                 throw new IOException(str(R.string.err_unsupported_codec, codec));
             }
 
@@ -316,7 +317,7 @@ public final class ScrcpySession {
                 throw new IOException(str(R.string.err_invalid_screen_size, width, height));
             }
 
-            VideoDecoder createdDecoder = new VideoDecoder(surface, new VideoDecoder.Listener() {
+            VideoDecoder createdDecoder = new VideoDecoder(surface, codec, new VideoDecoder.Listener() {
                 @Override
                 public void onVideoSize(int w, int h) {
                     post(() -> {
@@ -1019,6 +1020,110 @@ public final class ScrcpySession {
             return null;
         } finally {
             closeQuietly(stream);
+        }
+    }
+
+    public static final class RemoteApp {
+        public final String name;
+        public final String packageName;
+        public final boolean system;
+
+        public RemoteApp(String name, String packageName, boolean system) {
+            this.name = name;
+            this.packageName = packageName;
+            this.system = system;
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    public static java.util.List<RemoteApp> parseListAppsOutput(String output) {
+        java.util.List<RemoteApp> list = new java.util.ArrayList<>();
+        if (output == null) {
+            return list;
+        }
+        String[] lines = output.split("\\r?\\n");
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            boolean system;
+            if (trimmed.startsWith("*")) {
+                system = false;
+                trimmed = trimmed.substring(1).trim();
+            } else if (trimmed.startsWith("-")) {
+                system = true;
+                trimmed = trimmed.substring(1).trim();
+            } else {
+                continue;
+            }
+            int lastSpace = trimmed.lastIndexOf(' ');
+            if (lastSpace > 0) {
+                String name = trimmed.substring(0, lastSpace).trim();
+                String pkg = trimmed.substring(lastSpace + 1).trim();
+                if (!pkg.isEmpty()) {
+                    list.add(new RemoteApp(name, pkg, system));
+                }
+            }
+        }
+        return list;
+    }
+
+    public void listRemoteApps(java.util.function.Consumer<java.util.List<RemoteApp>> callback) {
+        Thread workerThread = new Thread(() -> {
+            java.util.List<RemoteApp> result = new java.util.ArrayList<>();
+            AdbStream stream = null;
+            try {
+                AdbConnection activeAdb;
+                synchronized (this) {
+                    activeAdb = adb;
+                }
+                if (activeAdb != null) {
+                    stream = activeAdb.open("shell:CLASSPATH=" + ScrcpyOptions.SERVER_PATH
+                            + " app_process / com.genymobile.scrcpy.Server "
+                            + ScrcpyOptions.SERVER_VERSION + " list_apps=true");
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    long deadline = System.currentTimeMillis() + 8000;
+                    while (!stopped && System.currentTimeMillis() < deadline) {
+                        byte[] chunk = stream.read();
+                        if (chunk == null || chunk.length == 0) {
+                            break;
+                        }
+                        out.write(chunk);
+                        if (out.size() > 256 * 1024) {
+                            break;
+                        }
+                    }
+                    String text = out.toString(StandardCharsets.UTF_8.name());
+                    result = parseListAppsOutput(text);
+                }
+            } catch (Exception e) {
+                android.util.Log.w(TAG, "listRemoteApps failed: " + e.getMessage());
+            } finally {
+                closeQuietly(stream);
+            }
+            final java.util.List<RemoteApp> finalResult = result;
+            mainHandler.post(() -> callback.accept(finalResult));
+        }, "scrcpy-list-apps");
+        workerThread.setDaemon(true);
+        workerThread.start();
+    }
+
+    public void startRemoteApp(String packageName) {
+        ControlWriter w = controls;
+        if (w != null) {
+            w.sendStartApp(packageName);
+        }
+    }
+
+    public void resizeVirtualDisplay(int width, int height) {
+        ControlWriter w = controls;
+        if (w != null) {
+            w.sendResizeDisplay(width, height);
         }
     }
 

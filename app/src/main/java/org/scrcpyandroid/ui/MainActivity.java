@@ -77,6 +77,10 @@ public class MainActivity extends AppCompatActivity {
     static final String PREF_BITRATE = "bitrate";
     static final String PREF_STAY_AWAKE = "stay_awake";
     static final String PREF_AUDIO = "audio";
+    static final String PREF_VIDEO_CODEC = "video_codec";
+    static final String PREF_AUDIO_CODEC = "audio_codec";
+    static final String PREF_MAX_FPS = "max_fps";
+    static final String PREF_VIRTUAL_DISPLAY = "virtual_display";
 
     private UsbManager usbManager;
     private InputManager inputManager;
@@ -1911,6 +1915,22 @@ public class MainActivity extends AppCompatActivity {
         int bitrate = Integer.parseInt(bitValues[bitIndex]);
         boolean stayAwake = prefs.getBoolean(PREF_STAY_AWAKE, true);
         boolean audio = prefs.getBoolean(PREF_AUDIO, true);
+        String[] vCodecValues = getResources().getStringArray(R.array.video_codec_values);
+        String[] aCodecValues = getResources().getStringArray(R.array.audio_codec_values);
+        String[] fpsValues = getResources().getStringArray(R.array.fps_values);
+        int vCodecIdx = Math.max(0, Math.min(vCodecValues.length - 1, prefs.getInt(PREF_VIDEO_CODEC, 0)));
+        int aCodecIdx = Math.max(0, Math.min(aCodecValues.length - 1, prefs.getInt(PREF_AUDIO_CODEC, 0)));
+        int fpsIdx = Math.max(0, Math.min(fpsValues.length - 1, prefs.getInt(PREF_MAX_FPS, 1)));
+        String videoCodec = vCodecValues[vCodecIdx];
+        if (!org.scrcpyandroid.scrcpy.VideoDecoder.isCodecSupported(videoCodec)) {
+            videoCodec = "h264";
+        }
+        String audioCodec = aCodecValues[aCodecIdx];
+        if (!org.scrcpyandroid.scrcpy.AudioPlayer.isCodecSupported(audioCodec)) {
+            audioCodec = "raw";
+        }
+        int maxFps = Integer.parseInt(fpsValues[fpsIdx]);
+        boolean virtualDisplay = prefs.getBoolean(PREF_VIRTUAL_DISPLAY, false);
 
         Intent intent = new Intent(this, MirrorActivity.class);
         intent.putExtra(MirrorActivity.EXTRA_TARGET, target);
@@ -1921,6 +1941,10 @@ public class MainActivity extends AppCompatActivity {
         intent.putExtra(MirrorActivity.EXTRA_BITRATE, bitrate);
         intent.putExtra(MirrorActivity.EXTRA_STAY_AWAKE, stayAwake);
         intent.putExtra(MirrorActivity.EXTRA_AUDIO, audio);
+        intent.putExtra(MirrorActivity.EXTRA_VIDEO_CODEC, videoCodec);
+        intent.putExtra(MirrorActivity.EXTRA_AUDIO_CODEC, audioCodec);
+        intent.putExtra(MirrorActivity.EXTRA_MAX_FPS, maxFps);
+        intent.putExtra(MirrorActivity.EXTRA_VIRTUAL_DISPLAY, virtualDisplay);
         intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_MODE, "auto");
         startActivity(intent);
     }

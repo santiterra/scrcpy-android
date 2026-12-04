@@ -102,4 +102,20 @@ public class ScrcpyOptionsTest {
             Locale.setDefault(previous);
         }
     }
+
+    @Test
+    public void buildCommandIncludesVideoAudioCodecsFpsAndVirtualDisplay() {
+        ScrcpyOptions options = new ScrcpyOptions(1920, 12_000_000);
+        options.videoCodec = "h265";
+        options.audioCodec = "opus";
+        options.maxFps = 120;
+        options.newDisplay = "1920x1080/320";
+
+        String cmd = options.buildCommand(0x1234);
+        assertTrue(cmd.contains(" video_codec=h265 "));
+        assertTrue(cmd.contains(" audio_codec=opus "));
+        assertTrue(cmd.contains(" max_fps=120 "));
+        assertTrue(cmd.contains(" new_display=1920x1080/320 "));
+        assertTrue(cmd.contains(" vd_system_decorations=true "));
+    }
 }
