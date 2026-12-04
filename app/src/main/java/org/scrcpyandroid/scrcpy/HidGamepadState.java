@@ -7,6 +7,7 @@ package org.scrcpyandroid.scrcpy;
 public final class HidGamepadState {
 
     public static final int HID_ID = 3;
+    public static final int MAX_SLOTS = 4;
     public static final int VENDOR_ID = 0x045E; // Microsoft
     public static final int PRODUCT_ID = 0x028E; // Xbox 360 pad
     public static final String NAME = "Microsoft X-Box 360 Pad";
@@ -51,9 +52,33 @@ public final class HidGamepadState {
             0x05, 0x01, 0x09, 0x39,
             0x15, 0x01, 0x25, 0x08,
             0x75, 0x04, (byte) 0x95, 0x01, (byte) 0x81, 0x42,
+            // 4-bit padding to byte boundary
+            0x75, 0x04, (byte) 0x95, 0x01, (byte) 0x81, 0x03,
+            // Output report: 2-byte rumble (left/heavy, right/light motor 0..255)
+            0x05, 0x0F, 0x09, (byte) 0x97,
+            0x15, 0x00, 0x26, (byte) 0xFF, 0x00,
+            0x75, 0x08, (byte) 0x95, 0x02, (byte) 0x91, 0x02,
             // End collections
             (byte) 0xC0, (byte) 0xC0
     };
+
+    /**
+     * Parses a UHID rumble output report into {@code [leftMotor, rightMotor]} in {@code [0, 255]}.
+     * Supports standard 2-byte rumble payloads and 8-byte Xbox 360 rumble packets.
+     */
+    public static int[] parseRumbleOutput(byte[] data) {
+        if (data == null || data.length == 0) {
+            return new int[]{0, 0};
+        }
+        if (data.length >= 8 && data[0] == 0x00 && data[1] == 0x08) {
+            return new int[]{data[3] & 0xFF, data[4] & 0xFF};
+        }
+        if (data.length >= 2) {
+            return new int[]{data[0] & 0xFF, data[1] & 0xFF};
+        }
+        int amp = data[0] & 0xFF;
+        return new int[]{amp, amp};
+    }
 
     private int buttons;
     private int leftX = 32768;
