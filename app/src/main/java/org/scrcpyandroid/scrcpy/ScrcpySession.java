@@ -54,6 +54,9 @@ public final class ScrcpySession {
         void onConnected(String deviceName);
 
         void onError(String message);
+
+        default void onUhidOutput(int id, byte[] data) {
+        }
     }
 
     private static final String TAG = "ScrcpyUSB";
@@ -505,12 +508,33 @@ public final class ScrcpySession {
     private void startControlDrain(final AdbStream stream) {
         Thread drain = new Thread(() -> {
             try {
+                StreamReader reader = new StreamReader(stream);
                 while (!stopped) {
-                    byte[] chunk = stream.read();
-                    if (chunk == null || chunk.length == 0) {
+                    byte[] typeByte = reader.readFully(1);
+                    int type = typeByte[0] & 0xFF;
+                    if (type == 0) { // TYPE_CLIPBOARD
+                        byte[] lenBytes = reader.readFully(4);
+                        int len = ((lenBytes[0] & 0xFF) << 24) | ((lenBytes[1] & 0xFF) << 16) | ((lenBytes[2] & 0xFF) << 8) | (lenBytes[3] & 0xFF);
+                        if (len > 0 && len <= 256 * 1024) {
+                            reader.readFully(len);
+                        }
+                    } else if (type == 1) { // TYPE_ACK_CLIPBOARD
+                        reader.readFully(8);
+                    } else if (type == 2) { // TYPE_UHID_OUTPUT
+                        byte[] idBytes = reader.readFully(2);
+                        int id = ((idBytes[0] & 0xFF) << 8) | (idBytes[1] & 0xFF);
+                        byte[] sizeBytes = reader.readFully(2);
+                        int size = ((sizeBytes[0] & 0xFF) << 8) | (sizeBytes[1] & 0xFF);
+                        if (size > 0 && size <= 4096) {
+                            byte[] data = reader.readFully(size);
+                            Listener l = listener;
+                            if (!stopped && l != null) {
+                                l.onUhidOutput(id, data);
+                            }
+                        }
+                    } else {
                         break;
                     }
-                    // Device messages (clipboard/ack/uhid) are not used yet.
                 }
             } catch (Exception ignored) {
             }

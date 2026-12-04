@@ -77,6 +77,9 @@ public class MainActivity extends AppCompatActivity {
     static final String PREF_BITRATE = "bitrate";
     static final String PREF_STAY_AWAKE = "stay_awake";
     static final String PREF_AUDIO = "audio";
+    public static final String PREF_GAMEPAD_MODE = "gamepad_mode";
+    public static final String PREF_GAMEPAD_DEADZONE = "gamepad_deadzone";
+    public static final String PREF_GAMEPAD_RUMBLE = "gamepad_rumble";
 
     private UsbManager usbManager;
     private InputManager inputManager;
@@ -1921,7 +1924,11 @@ public class MainActivity extends AppCompatActivity {
         intent.putExtra(MirrorActivity.EXTRA_BITRATE, bitrate);
         intent.putExtra(MirrorActivity.EXTRA_STAY_AWAKE, stayAwake);
         intent.putExtra(MirrorActivity.EXTRA_AUDIO, audio);
-        intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_MODE, "auto");
+        String[] modeValues = getResources().getStringArray(R.array.gamepad_mode_values);
+        int modeIndex = Math.max(0, Math.min(modeValues.length - 1, prefs.getInt(PREF_GAMEPAD_MODE, 0)));
+        intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_MODE, modeValues[modeIndex]);
+        intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_DEADZONE, prefs.getInt(PREF_GAMEPAD_DEADZONE, 4));
+        intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_RUMBLE, prefs.getBoolean(PREF_GAMEPAD_RUMBLE, true));
         startActivity(intent);
     }
 

@@ -177,5 +177,38 @@ public class HidGamepadStateTest {
         assertEquals(0x01, HidGamepadState.REPORT_DESCRIPTOR[1]);
         assertEquals(0x09, HidGamepadState.REPORT_DESCRIPTOR[2]);
         assertEquals(0x05, HidGamepadState.REPORT_DESCRIPTOR[3]);
+        // Contains Output Report opcode (0x91, 0x02) for rumble
+        boolean hasOutputReport = false;
+        for (int i = 0; i < HidGamepadState.REPORT_DESCRIPTOR.length - 1; i++) {
+            if (HidGamepadState.REPORT_DESCRIPTOR[i] == (byte) 0x91
+                    && HidGamepadState.REPORT_DESCRIPTOR[i + 1] == 0x02) {
+                hasOutputReport = true;
+                break;
+            }
+        }
+        assertTrue(hasOutputReport);
+    }
+
+    @Test
+    public void parseRumbleOutputHandlesStandardAndXboxPackets() {
+        int[] empty = HidGamepadState.parseRumbleOutput(null);
+        assertEquals(0, empty[0]);
+        assertEquals(0, empty[1]);
+
+        int[] twoByte = HidGamepadState.parseRumbleOutput(new byte[]{(byte) 200, (byte) 80});
+        assertEquals(200, twoByte[0]);
+        assertEquals(80, twoByte[1]);
+
+        int[] xbox = HidGamepadState.parseRumbleOutput(new byte[]{0x00, 0x08, 0x00, (byte) 255, 0x40, 0x00, 0x00, 0x00});
+        assertEquals(255, xbox[0]);
+        assertEquals(64, xbox[1]);
+
+        int[] single = HidGamepadState.parseRumbleOutput(new byte[]{0x55});
+        assertEquals(0x55, single[0]);
+        assertEquals(0x55, single[1]);
+
+        int[] stop = HidGamepadState.parseRumbleOutput(new byte[]{0, 0});
+        assertEquals(0, stop[0]);
+        assertEquals(0, stop[1]);
     }
 }

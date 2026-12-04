@@ -60,6 +60,8 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     public static final String EXTRA_TCP_PORT = "tcp_port";
     public static final String EXTRA_TEST_GAMEPAD = "test_gamepad";
     public static final String EXTRA_GAMEPAD_MODE = "gamepad_mode";
+    public static final String EXTRA_GAMEPAD_DEADZONE = "gamepad_deadzone";
+    public static final String EXTRA_GAMEPAD_RUMBLE = "gamepad_rumble";
 
     private static final int KEYCODE_BACK_ANDROID = 4;
     private static final int KEYCODE_HOME_ANDROID = 3;
@@ -229,6 +231,10 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         gamepad = new GamepadController();
         gamepad.setContext(this);
         gamepad.setAxisMode(getIntent().getStringExtra(EXTRA_GAMEPAD_MODE));
+        int deadzonePct = getIntent().getIntExtra(EXTRA_GAMEPAD_DEADZONE, 4);
+        boolean rumbleEnabled = getIntent().getBooleanExtra(EXTRA_GAMEPAD_RUMBLE, true);
+        gamepad.setStickDeadzone(deadzonePct / 100f);
+        gamepad.setRumbleEnabled(rumbleEnabled);
         gamepad.setListener(new GamepadController.Listener() {
             @Override
             public void onGamepadInfo(String info) {
@@ -237,16 +243,30 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
 
             @Override
             public void onGamepadAttached(String name) {
-                runOnUiThread(() -> {
-                    gamepadStatus.setText(getString(R.string.gamepad_status_on, name));
-                    Toast.makeText(MirrorActivity.this,
-                            getString(R.string.gamepad_attached, name), Toast.LENGTH_SHORT).show();
-                });
+                runOnUiThread(() -> Toast.makeText(MirrorActivity.this,
+                        getString(R.string.gamepad_attached, name), Toast.LENGTH_SHORT).show());
             }
 
             @Override
             public void onGamepadDetached() {
-                runOnUiThread(() -> gamepadStatus.setText(R.string.gamepad_status_none));
+            }
+
+            @Override
+            public void onToolbarShortcut() {
+                runOnUiThread(MirrorActivity.this::toggleToolbar);
+            }
+
+            @Override
+            public void onActiveGamepadsChanged(int count, String primaryName) {
+                runOnUiThread(() -> {
+                    if (count <= 0) {
+                        gamepadStatus.setText(R.string.gamepad_status_none);
+                    } else if (count == 1) {
+                        gamepadStatus.setText(getString(R.string.gamepad_status_on, primaryName));
+                    } else {
+                        gamepadStatus.setText(getString(R.string.gamepad_status_multi, count));
+                    }
+                });
             }
         });
         usbManager = (UsbManager) getSystemService(USB_SERVICE);
@@ -535,6 +555,13 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
 
         session = new ScrcpySession();
         ScrcpySession.Listener sessionListener = new ScrcpySession.Listener() {
+            @Override
+            public void onUhidOutput(int id, byte[] data) {
+                if (gamepad != null) {
+                    gamepad.handleUhidOutput(id, data);
+                }
+            }
+
             @Override
             public void onTargetChanged(ConnectionTarget newTarget) {
                 runOnUiThread(() -> {
