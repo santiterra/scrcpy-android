@@ -91,7 +91,7 @@ public final class SyncClient {
         AdbStream stream = adb.open("sync:");
         try {
             StreamReader reader = new StreamReader(stream);
-            byte[] pathBytes = remotePath.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] pathBytes = remotePath.getBytes(StandardCharsets.UTF_8);
 
             byte[] send = new byte[8 + pathBytes.length];
             send[0] = 'S';
@@ -102,7 +102,22 @@ public final class SyncClient {
             System.arraycopy(pathBytes, 0, send, 8, pathBytes.length);
             stream.write(send);
 
-            byte[] resp = reader.readFully(16);
+            byte[] tag = reader.readFully(4);
+            long result;
+            if (tag[0] == 'S' && tag[1] == 'T' && tag[2] == 'A' && tag[3] == 'T') {
+                byte[] resp = new byte[16];
+                System.arraycopy(tag, 0, resp, 0, 4);
+                reader.readFully(resp, 4, 12);
+                result = parseStatSize(resp);
+            } else {
+                if (tag[0] == 'F' && tag[1] == 'A' && tag[2] == 'I' && tag[3] == 'L') {
+                    int errLen = reader.readIntLittleEndian();
+                    if (errLen > 0 && errLen <= 4096) {
+                        reader.readFully(errLen);
+                    }
+                }
+                result = parseStatSize(tag);
+            }
 
             byte[] quit = new byte[8];
             quit[0] = 'Q';
@@ -111,7 +126,7 @@ public final class SyncClient {
             quit[3] = 'T';
             stream.write(quit);
 
-            return parseStatSize(resp);
+            return result;
         } finally {
             try {
                 stream.close();
