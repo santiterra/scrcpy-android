@@ -156,7 +156,7 @@ public class SettingsActivity extends AppCompatActivity {
         setupThemeSpinner(prefs);
         setupLanguageSpinner();
 
-        int deadzoneVal = prefs.getInt(MainActivity.PREF_GAMEPAD_DEADZONE, 4);
+        int deadzoneVal = Math.max(0, Math.min(25, prefs.getInt(MainActivity.PREF_GAMEPAD_DEADZONE, 4)));
         if (deadzoneSlider != null) {
             deadzoneSlider.setValue(deadzoneVal);
             deadzoneLabel.setText(getString(R.string.gamepad_deadzone_value, deadzoneVal));

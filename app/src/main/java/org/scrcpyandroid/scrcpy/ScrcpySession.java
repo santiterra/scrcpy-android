@@ -515,7 +515,10 @@ public final class ScrcpySession {
                     if (type == 0) { // TYPE_CLIPBOARD
                         byte[] lenBytes = reader.readFully(4);
                         int len = ((lenBytes[0] & 0xFF) << 24) | ((lenBytes[1] & 0xFF) << 16) | ((lenBytes[2] & 0xFF) << 8) | (lenBytes[3] & 0xFF);
-                        if (len > 0 && len <= 256 * 1024) {
+                        if (len < 0 || len > 256 * 1024) {
+                            break;
+                        }
+                        if (len > 0) {
                             reader.readFully(len);
                         }
                     } else if (type == 1) { // TYPE_ACK_CLIPBOARD
@@ -525,7 +528,10 @@ public final class ScrcpySession {
                         int id = ((idBytes[0] & 0xFF) << 8) | (idBytes[1] & 0xFF);
                         byte[] sizeBytes = reader.readFully(2);
                         int size = ((sizeBytes[0] & 0xFF) << 8) | (sizeBytes[1] & 0xFF);
-                        if (size > 0 && size <= 4096) {
+                        if (size < 0 || size > 4096) {
+                            break;
+                        }
+                        if (size > 0) {
                             byte[] data = reader.readFully(size);
                             Listener l = listener;
                             if (!stopped && l != null) {

@@ -48,8 +48,9 @@ public final class GamepadController {
         public final HidGamepadState state = new HidGamepadState();
         public GamepadCalibration calibration = new GamepadCalibration();
         public final Map<Integer, InputDevice.MotionRange> ranges = new HashMap<>();
-        public String deviceName = "Mando";
+        public String deviceName = "Gamepad";
         public int layoutDeviceId = -1;
+        public boolean uhidCreated;
 
         public boolean leftTriggerDigital;
         public boolean rightTriggerDigital;
@@ -195,9 +196,10 @@ public final class GamepadController {
 
     public void setControls(ControlWriter controls) {
         if (this.controls != controls) {
+            ControlWriter previous = this.controls;
             this.controls = controls;
             if (controls == null) {
-                destroyAllSlots();
+                destroyAllSlots(previous);
             }
         }
     }
@@ -213,19 +215,23 @@ public final class GamepadController {
     }
 
     public void detach() {
-        destroyAllSlots();
+        destroyAllSlots(this.controls);
     }
 
-    private synchronized void destroyAllSlots() {
+    private synchronized void destroyAllSlots(ControlWriter writer) {
         for (SlotState s : slots.values()) {
-            if (s.comboRunnable != null) {
-                mainHandler.removeCallbacks(s.comboRunnable);
-                s.comboRunnable = null;
+            synchronized (s) {
+                if (s.comboRunnable != null) {
+                    mainHandler.removeCallbacks(s.comboRunnable);
+                    s.comboRunnable = null;
+                }
+                s.uhidCreated = false;
             }
         }
-        if (controls != null) {
-            for (int hidId : slotManager.releaseAll()) {
-                controls.sendUhidDestroy(hidId);
+        java.util.List<Integer> released = slotManager.releaseAll();
+        if (writer != null) {
+            for (int hidId : released) {
+                writer.sendUhidDestroy(hidId);
             }
         }
         slots.clear();
@@ -261,26 +267,33 @@ public final class GamepadController {
             return;
         }
 
+        final boolean[] isNewSlot = new boolean[1];
         SlotState slot = slots.computeIfAbsent(deviceId, id -> {
+            isNewSlot[0] = true;
             SlotState s = new SlotState(hidId);
             if (appContext != null) {
                 s.calibration = GamepadCalibration.load(appContext, GamepadCalibration.keyOf(device));
             }
             s.deviceName = device.getName() != null && !device.getName().trim().isEmpty()
-                    ? device.getName() : "Mando";
+                    ? device.getName() : defaultGamepadName();
             updateLayout(s, device);
             return s;
         });
 
-        if (controls != null) {
-            controls.sendUhidCreate(hidId, HidGamepadState.VENDOR_ID,
-                    HidGamepadState.PRODUCT_ID, slot.deviceName,
-                    HidGamepadState.REPORT_DESCRIPTOR);
-            slot.state.reset();
-            sendReport(slot, true);
+        boolean createdNow = false;
+        synchronized (slot) {
+            if (controls != null && !slot.uhidCreated) {
+                controls.sendUhidCreate(hidId, HidGamepadState.VENDOR_ID,
+                        HidGamepadState.PRODUCT_ID, slot.deviceName,
+                        HidGamepadState.REPORT_DESCRIPTOR);
+                slot.state.reset();
+                slot.uhidCreated = true;
+                sendReport(slot, true);
+                createdNow = true;
+            }
         }
 
-        if (listener != null) {
+        if ((isNewSlot[0] || createdNow) && listener != null) {
             listener.onGamepadAttached(slot.deviceName);
             notifyActiveGamepadsChanged();
         }
@@ -289,6 +302,15 @@ public final class GamepadController {
     public void onInputDeviceRemoved(int deviceId) {
         resolvedAxisModes.remove(deviceId);
         SlotState slot = slots.remove(deviceId);
+        if (slot != null) {
+            synchronized (slot) {
+                if (slot.comboRunnable != null) {
+                    mainHandler.removeCallbacks(slot.comboRunnable);
+                    slot.comboRunnable = null;
+                }
+                slot.uhidCreated = false;
+            }
+        }
         int hidId = slotManager.releaseDevice(deviceId);
         if (hidId != -1 && controls != null) {
             controls.sendUhidDestroy(hidId);
@@ -361,10 +383,13 @@ public final class GamepadController {
             return false;
         }
         updateLayout(slot, device);
-        if (!previewMode && controls != null) {
-            if (slotManager.getHidId(device.getId()) == -1) {
+        if (device != null && !previewMode && controls != null) {
+            if (!slot.uhidCreated) {
                 onInputDeviceAdded(device);
                 slot = slots.get(device.getId());
+                if (slot == null) {
+                    return false;
+                }
             }
         }
 
@@ -951,10 +976,14 @@ public final class GamepadController {
                         : MotionEvent.AXIS_RZ);
         slot.hasLeftTriggerAxis = hasAxisForMode(slot, device, MotionEvent.AXIS_LTRIGGER)
                 || hasAxisForMode(slot, device, MotionEvent.AXIS_BRAKE)
+                || (rightXAxis != MotionEvent.AXIS_Z && rightYAxis != MotionEvent.AXIS_Z
+                        && hasAxisForMode(slot, device, MotionEvent.AXIS_Z))
                 || (rightXAxis != MotionEvent.AXIS_RX && rightYAxis != MotionEvent.AXIS_RX
                         && hasAxisForMode(slot, device, MotionEvent.AXIS_RX));
         slot.hasRightTriggerAxis = hasAxisForMode(slot, device, MotionEvent.AXIS_RTRIGGER)
                 || hasAxisForMode(slot, device, MotionEvent.AXIS_GAS)
+                || (rightXAxis != MotionEvent.AXIS_RZ && rightYAxis != MotionEvent.AXIS_RZ
+                        && hasAxisForMode(slot, device, MotionEvent.AXIS_RZ))
                 || (rightXAxis != MotionEvent.AXIS_RY && rightYAxis != MotionEvent.AXIS_RY
                         && hasAxisForMode(slot, device, MotionEvent.AXIS_RY));
     }
