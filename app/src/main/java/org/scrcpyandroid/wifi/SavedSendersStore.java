@@ -35,8 +35,14 @@ public final class SavedSendersStore {
     @NonNull
     public List<SavedSender> loadAll() {
         synchronized (LOCK) {
-            return SavedSenderCodec.decodeList(sendersPrefs.getString(KEY_SENDERS_JSON, null));
+            return SavedSenderCodec.sorted(
+                    SavedSenderCodec.decodeList(sendersPrefs.getString(KEY_SENDERS_JSON, null)));
         }
+    }
+
+    @NonNull
+    public List<SavedSender> getAll() {
+        return loadAll();
     }
 
     @NonNull
