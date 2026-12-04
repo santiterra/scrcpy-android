@@ -60,7 +60,7 @@
             android:textColor="@android:color/white" />
     </LinearLayout>
 
-    <!-- Con la barra abierta captura los toques fuera de ella y cierra el menú. -->
+    <!-- Captures touches outside the toolbar when open and closes the menu. -->
     <View
         android:id="@+id/toolbar_scrim"
         android:layout_width="match_parent"
@@ -208,8 +208,7 @@
         </LinearLayout>
     </HorizontalScrollView>
 
-    <!-- Declarado después del toolbar: en un FrameLayout se dibuja encima,
-         así que sigue visible y pulsable con el menú desplegado. -->
+    <!-- Declared after toolbar: drawn on top in a FrameLayout so it remains visible and clickable when menu is open. -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/button_menu"
         android:layout_width="52dp"

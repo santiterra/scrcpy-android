@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.hardware.input.InputManager;
@@ -22,6 +23,7 @@ import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.ProgressBar;
@@ -29,8 +31,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -38,12 +43,17 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import org.scrcpyandroid.R;
+import org.scrcpyandroid.ScrcpyApp;
 import org.scrcpyandroid.adb.ConnectionTarget;
 import org.scrcpyandroid.adb.UsbAdb;
 import org.scrcpyandroid.scrcpy.ControlWriter;
 import org.scrcpyandroid.scrcpy.GamepadController;
 import org.scrcpyandroid.scrcpy.ScrcpyOptions;
 import org.scrcpyandroid.scrcpy.ScrcpySession;
+import org.scrcpyandroid.wifi.DiscoveredService;
+import org.scrcpyandroid.wifi.SavedSender;
+import org.scrcpyandroid.wifi.SavedSendersStore;
+import org.scrcpyandroid.wifi.WifiDiscoveryManager;
 
 import java.util.List;
 
@@ -71,6 +81,8 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     /** Max UI-thread wait in surfaceDestroyed for the codec to release the Surface. */
     private static final long SURFACE_RELEASE_TIMEOUT_MS = 500;
 
+    private View rootView;
+    private View menuButton;
     private AspectSurfaceView surfaceView;
     private View statusOverlay;
     private ProgressBar progress;
@@ -93,11 +105,20 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
 
     private ScrcpySession session;
     private ConnectionTarget target;
-    private androidx.appcompat.app.AlertDialog activeDialog;
-    private boolean usbReceiversRegistered;
     private ScrcpyOptions options;
     private volatile int videoWidth;
     private volatile int videoHeight;
+    private AlertDialog activeDialog;
+    private boolean usbReceiversRegistered;
+    private int safeLeft;
+    private int safeTop;
+    private int safeRight;
+    private int safeBottom;
+    private boolean isMenuDragging;
+    private SharedPreferences prefs;
+    private WifiDiscoveryManager wifiDiscoveryManager;
+    private boolean retryDiscoveryRunning;
+    private Runnable retryDiscoveryTimeoutRunnable;
     private boolean connected;
     private boolean errorDialogShown;
     private boolean toolbarVisible;
@@ -206,6 +227,8 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         hideSystemUi();
 
         target = resolveConnectionTarget(getIntent());
+        prefs = getSharedPreferences(ScrcpyApp.PREFS, MODE_PRIVATE);
+        wifiDiscoveryManager = new WifiDiscoveryManager(this);
         int maxSize = getIntent().getIntExtra(EXTRA_MAX_SIZE, 0);
         int bitrate = getIntent().getIntExtra(EXTRA_BITRATE, 8_000_000);
         boolean stayAwake = getIntent().getBooleanExtra(EXTRA_STAY_AWAKE, true);
@@ -214,7 +237,29 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         options.stayAwake = stayAwake;
         options.audio = audio;
 
+        rootView = findViewById(R.id.root);
+        menuButton = findViewById(R.id.button_menu);
         surfaceView = findViewById(R.id.surface_view);
+        ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, insets) -> {
+            Insets sbInsets = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                            | WindowInsetsCompat.Type.displayCutout());
+            safeLeft = sbInsets.left;
+            safeTop = sbInsets.top;
+            safeRight = sbInsets.right;
+            safeBottom = sbInsets.bottom;
+            applyWindowInsetsToUi();
+            return insets;
+        });
+        rootView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int newW = right - left;
+            int newH = bottom - top;
+            int oldW = oldRight - oldLeft;
+            int oldH = oldBottom - oldTop;
+            if (newW != oldW || newH != oldH) {
+                applyWindowInsetsToUi();
+            }
+        });
         statusOverlay = findViewById(R.id.status_overlay);
         progress = findViewById(R.id.progress);
         statusText = findViewById(R.id.status_text);
@@ -274,8 +319,11 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         surfaceView.getHolder().addCallback(this);
         surfaceView.setOnTouchListener(this::onSurfaceTouch);
 
-        findViewById(R.id.button_menu).setOnClickListener(v -> toggleToolbar());
-        cancelButton.setOnClickListener(v -> finish());
+        setupMenuButton(menuButton);
+        cancelButton.setOnClickListener(v -> {
+            stopRetryDiscovery();
+            finish();
+        });
 
         findViewById(R.id.button_back).setOnClickListener(v -> tapKey(KEYCODE_BACK_ANDROID));
         findViewById(R.id.button_home).setOnClickListener(v -> tapKey(KEYCODE_HOME_ANDROID));
@@ -320,6 +368,118 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                 WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         controller.hide(WindowInsetsCompat.Type.systemBars());
         controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+
+    private void applyWindowInsetsToUi() {
+        if (rootView == null || menuButton == null || isMenuDragging) {
+            return;
+        }
+        int parentW = rootView.getWidth();
+        int parentH = rootView.getHeight();
+        if (parentW <= 0 || parentH <= 0) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        int btnW = menuButton.getWidth() > 0 ? menuButton.getWidth() : Math.round(52 * density);
+        int btnH = menuButton.getHeight() > 0 ? menuButton.getHeight() : Math.round(52 * density);
+        int margin = Math.round(10 * density);
+
+        boolean onEnd = prefs.getBoolean("menu_snap_end", false);
+        float fraction = prefs.getFloat("menu_y_fraction", 0f);
+
+        float targetX = FloatingMenuPosition.snappedX(onEnd, safeLeft, safeRight, parentW, btnW, margin);
+        float targetY = FloatingMenuPosition.fractionToY(fraction, safeTop, safeBottom, parentH, btnH, margin);
+
+        menuButton.setX(targetX);
+        menuButton.setY(targetY);
+
+        applyToolbarPadding(onEnd);
+    }
+
+    private void applyToolbarPadding(boolean menuOnEnd) {
+        if (toolbar == null) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        int menuReserve = Math.round(70 * density);
+        int edgePad = Math.round(8 * density);
+        int paddingStart = menuOnEnd ? Math.max(safeLeft, edgePad) : Math.max(safeLeft + menuReserve, menuReserve);
+        int paddingEnd = menuOnEnd ? Math.max(safeRight + menuReserve, menuReserve) : Math.max(safeRight, edgePad);
+        int paddingTop = Math.max(safeTop, Math.round(20 * density));
+        int paddingBottom = Math.round(8 * density);
+        toolbar.setPadding(paddingStart, paddingTop, paddingEnd, paddingBottom);
+    }
+
+    private void setupMenuButton(View menuButton) {
+        final float[] downX = new float[1];
+        final float[] downY = new float[1];
+        final int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
+
+        menuButton.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            switch (action) {
+                case MotionEvent.ACTION_DOWN:
+                    downX[0] = event.getRawX();
+                    downY[0] = event.getRawY();
+                    isMenuDragging = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = event.getRawX() - downX[0];
+                    float dy = event.getRawY() - downY[0];
+                    if (!isMenuDragging && (Math.hypot(dx, dy) > touchSlop)) {
+                        isMenuDragging = true;
+                    }
+                    if (isMenuDragging && rootView != null) {
+                        int parentW = rootView.getWidth();
+                        int parentH = rootView.getHeight();
+                        int btnW = v.getWidth();
+                        int btnH = v.getHeight();
+                        int margin = Math.round(10 * getResources().getDisplayMetrics().density);
+
+                        float rawX = v.getX() + dx;
+                        float rawY = v.getY() + dy;
+                        downX[0] = event.getRawX();
+                        downY[0] = event.getRawY();
+
+                        float clampedX = FloatingMenuPosition.clampX(rawX, safeLeft, safeRight, parentW, btnW, margin);
+                        float clampedY = FloatingMenuPosition.clampY(rawY, safeTop, safeBottom, parentH, btnH, margin);
+                        v.setX(clampedX);
+                        v.setY(clampedY);
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (isMenuDragging && rootView != null) {
+                        int parentW = rootView.getWidth();
+                        int parentH = rootView.getHeight();
+                        int btnW = v.getWidth();
+                        int btnH = v.getHeight();
+                        int margin = Math.round(10 * getResources().getDisplayMetrics().density);
+
+                        boolean onEnd = FloatingMenuPosition.snapToEnd(v.getX(), safeLeft, safeRight, parentW, btnW);
+                        float finalX = FloatingMenuPosition.snappedX(onEnd, safeLeft, safeRight, parentW, btnW, margin);
+                        float finalY = FloatingMenuPosition.clampY(v.getY(), safeTop, safeBottom, parentH, btnH, margin);
+
+                        v.animate().x(finalX).y(finalY).setDuration(150).start();
+
+                        float fraction = FloatingMenuPosition.yToFraction(finalY, safeTop, safeBottom, parentH, btnH, margin);
+                        prefs.edit()
+                                .putBoolean("menu_snap_end", onEnd)
+                                .putFloat("menu_y_fraction", fraction)
+                                .apply();
+                        applyToolbarPadding(onEnd);
+                    } else if (!isMenuDragging) {
+                        v.performClick();
+                    }
+                    isMenuDragging = false;
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    isMenuDragging = false;
+                    return true;
+                default:
+                    return false;
+            }
+        });
+        menuButton.setOnClickListener(v -> toggleToolbar());
     }
 
     private void toggleToolbar() {
@@ -738,6 +898,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
 
     private void showError(String message) {
         stopSession();
+        stopRetryDiscovery();
         statusOverlay.setVisibility(View.VISIBLE);
         progress.setVisibility(View.GONE);
         statusText.setText(R.string.mirror_error);
@@ -755,7 +916,63 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                 .setMessage(message)
                 .setPositiveButton(R.string.retry, (dialog, which) -> {
                     errorDialogShown = false;
-                    startSession(surfaceView.getHolder().getSurface());
+                    if (target != null && target.type == ConnectionTarget.Type.TLS) {
+                        statusOverlay.setVisibility(View.VISIBLE);
+                        progress.setVisibility(View.VISIBLE);
+                        statusText.setText(R.string.wifi_retrying_discover);
+                        statusHint.setVisibility(View.GONE);
+                        cancelButton.setText(R.string.cancel);
+
+                        stopRetryDiscovery();
+                        retryDiscoveryRunning = true;
+                        SavedSendersStore savedStore = new SavedSendersStore(MirrorActivity.this);
+                        SavedSender savedSender = target.savedSenderId != null
+                                ? savedStore.findById(target.savedSenderId)
+                                : null;
+                        String expectedMdnsName = savedSender != null ? savedSender.mdnsServiceName : null;
+                        wifiDiscoveryManager.startDiscovery((connectServices, pairingServices) -> {
+                            if (!retryDiscoveryRunning) {
+                                return;
+                            }
+                            for (DiscoveredService svc : connectServices) {
+                                boolean matchesService = (expectedMdnsName != null && expectedMdnsName.equals(svc.serviceName))
+                                        || (target.savedSenderId != null && target.savedSenderId.equals(svc.serviceName))
+                                        || (target.host != null && target.host.equals(svc.host));
+                                if (matchesService && svc.port > 0) {
+                                    stopRetryDiscovery();
+                                    target = ConnectionTarget.tls(svc.host, svc.port, target.savedSenderId, target.displayName, target.enableQuickReconnect);
+                                    if (savedSender != null) {
+                                        savedStore.upsert(savedSender.withUpdatedConnection(
+                                                savedSender.displayName,
+                                                svc.serviceName,
+                                                svc.host,
+                                                savedSender.lastTcpPort,
+                                                svc.port,
+                                                savedSender.mode,
+                                                System.currentTimeMillis()));
+                                    }
+                                    runOnUiThread(() -> {
+                                        if (isFinishing() || isDestroyed()) {
+                                            return;
+                                        }
+                                        startSession(surfaceView.getHolder().getSurface());
+                                    });
+                                    return;
+                                }
+                            }
+                        });
+
+                        retryDiscoveryTimeoutRunnable = () -> {
+                            if (!retryDiscoveryRunning || isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            stopRetryDiscovery();
+                            startSession(surfaceView.getHolder().getSurface());
+                        };
+                        handler.postDelayed(retryDiscoveryTimeoutRunnable, 2500);
+                    } else {
+                        startSession(surfaceView.getHolder().getSurface());
+                    }
                 })
                 .setNegativeButton(R.string.close, (dialog, which) -> finish())
                 .create();
@@ -768,6 +985,17 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         activeDialog.show();
     }
 
+    private void stopRetryDiscovery() {
+        if (retryDiscoveryTimeoutRunnable != null) {
+            handler.removeCallbacks(retryDiscoveryTimeoutRunnable);
+            retryDiscoveryTimeoutRunnable = null;
+        }
+        if (retryDiscoveryRunning && wifiDiscoveryManager != null) {
+            wifiDiscoveryManager.stopDiscovery();
+            retryDiscoveryRunning = false;
+        }
+    }
+
     private void appendLog(String line) {
         android.util.Log.d("ScrcpyUSB", line);
     }
@@ -775,6 +1003,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     @Override
     protected void onDestroy() {
         dismissActiveDialog();
+        stopRetryDiscovery();
         if (usbReceiversRegistered) {
             try {
                 unregisterReceiver(detachReceiver);

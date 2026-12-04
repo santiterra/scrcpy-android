@@ -268,4 +268,13 @@
     <string name="wifi_err_tcp5555_reconnect">Failed to reconnect on TCP port 5555.</string>
     <string name="wifi_status_waiting_port">Paired with %1$s — waiting for Wireless debugging port…</string>
     <string name="switch_wifi_interrupted">Switch to Wi-Fi was interrupted.</string>
+    <string name="usb_err_no_adb_interface">Device does not expose an ADB interface. Enable USB debugging on the Sender.</string>
+    <string name="usb_err_missing_permission">Missing Android USB permission. Reconnect and accept the prompt.</string>
+    <string name="usb_err_open_failed">Could not open USB device (permission denied).</string>
+    <string name="usb_err_claim_failed">Could not claim ADB interface. Another service may be using the device.</string>
+    <string name="usb_err_no_bulk_endpoints">ADB interface does not expose bulk IN/OUT endpoints.</string>
+    <string name="usb_diag_interface">  interface %1$d: class=%2$s sub=%3$s proto=%4$s</string>
+    <string name="usb_diag_endpoint">    endpoint 0x%1$s %2$s type=%3$d max=%4$d</string>
+    <string name="stage_checking_server">Checking server on Sender…</string>
+    <string name="wifi_retrying_discover">Checking updated Wireless debugging port…</string>
 </resources>
