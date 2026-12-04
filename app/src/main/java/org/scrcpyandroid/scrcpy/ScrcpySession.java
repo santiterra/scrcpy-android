@@ -82,6 +82,13 @@ public final class ScrcpySession {
     private ScrcpyOptions options;
     private Listener listener;
 
+    public void updateSurface(Surface surface) {
+        this.surface = surface;
+        if (decoder != null) {
+            decoder.setOutputSurface(surface);
+        }
+    }
+
     public void start(Context context, ConnectionTarget target, ScrcpyOptions options,
                       Surface surface, Listener listener) {
         if (target == null) {

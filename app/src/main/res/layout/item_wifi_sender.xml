@@ -60,10 +60,28 @@
         android:visibility="gone" />
 
     <ImageButton
-        android:id="@+id/sender_forget_button"
+        android:id="@+id/sender_pin_button"
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:layout_marginStart="4dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/sender_pin"
+        android:src="@drawable/ic_star" />
+
+    <ImageButton
+        android:id="@+id/sender_edit_button"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="2dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/sender_edit"
+        android:src="@drawable/ic_settings" />
+
+    <ImageButton
+        android:id="@+id/sender_forget_button"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="2dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/close"
         android:src="@drawable/ic_close"

@@ -25,6 +25,18 @@ public final class SavedSenderCodec {
     private static final String KEY_LAST_TLS_PORT = "lastTlsPort";
     private static final String KEY_MODE = "mode";
     private static final String KEY_LAST_CONNECTED_MS = "lastConnectedMs";
+    private static final String KEY_PINNED = "pinned";
+    private static final String KEY_RESOLUTION_INDEX = "resolutionIndex";
+    private static final String KEY_BITRATE_INDEX = "bitrateIndex";
+    private static final String KEY_AUDIO_ENABLED = "audioEnabled";
+    private static final String KEY_GAMEPAD_MODE = "gamepadMode";
+
+    private static final Comparator<SavedSender> SENDER_ORDER = (a, b) -> {
+        if (a.pinned != b.pinned) {
+            return a.pinned ? -1 : 1;
+        }
+        return Long.compare(b.lastConnectedMs, a.lastConnectedMs);
+    };
 
     private SavedSenderCodec() {
     }
@@ -77,7 +89,7 @@ public final class SavedSenderCodec {
 
     /**
      * Inserts or replaces a {@link SavedSender} matching {@code sender.id}, returning a new list
-     * sorted by {@code lastConnectedMs} descending.
+     * sorted with pinned senders first, then {@code lastConnectedMs} descending.
      */
     @NonNull
     public static List<SavedSender> upsert(
@@ -92,8 +104,24 @@ public final class SavedSenderCodec {
             }
         }
         updated.add(sender);
-        updated.sort(Comparator.comparingLong((SavedSender s) -> s.lastConnectedMs).reversed());
+        updated.sort(SENDER_ORDER);
         return Collections.unmodifiableList(updated);
+    }
+
+    /** Returns a new unmodifiable list sorted with pinned senders first, then most recent first. */
+    @NonNull
+    public static List<SavedSender> sorted(@Nullable List<SavedSender> senders) {
+        if (senders == null || senders.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<SavedSender> copy = new ArrayList<>(senders.size());
+        for (SavedSender s : senders) {
+            if (s != null) {
+                copy.add(s);
+            }
+        }
+        copy.sort(SENDER_ORDER);
+        return Collections.unmodifiableList(copy);
     }
 
     private static void appendSenderJson(StringBuilder sb, SavedSender s) {
@@ -106,6 +134,11 @@ public final class SavedSenderCodec {
         appendLongField(sb, KEY_LAST_TLS_PORT, s.lastTlsPort);
         appendStringField(sb, KEY_MODE, s.mode.name(), false);
         appendLongField(sb, KEY_LAST_CONNECTED_MS, s.lastConnectedMs);
+        appendBooleanField(sb, KEY_PINNED, s.pinned);
+        appendLongField(sb, KEY_RESOLUTION_INDEX, s.resolutionIndex);
+        appendLongField(sb, KEY_BITRATE_INDEX, s.bitrateIndex);
+        appendNullableBooleanField(sb, KEY_AUDIO_ENABLED, s.audioEnabled);
+        appendStringField(sb, KEY_GAMEPAD_MODE, s.gamepadMode, false);
         sb.append('}');
     }
 
@@ -127,6 +160,23 @@ public final class SavedSenderCodec {
         sb.append(',');
         appendQuotedString(sb, key);
         sb.append(':').append(value);
+    }
+
+    private static void appendBooleanField(StringBuilder sb, String key, boolean value) {
+        sb.append(',');
+        appendQuotedString(sb, key);
+        sb.append(':').append(value);
+    }
+
+    private static void appendNullableBooleanField(StringBuilder sb, String key, @Nullable Boolean value) {
+        sb.append(',');
+        appendQuotedString(sb, key);
+        sb.append(':');
+        if (value == null) {
+            sb.append("null");
+        } else {
+            sb.append(value.booleanValue());
+        }
     }
 
     private static void appendQuotedString(StringBuilder sb, String value) {
@@ -178,7 +228,13 @@ public final class SavedSenderCodec {
             displayName = id;
         }
         String mdnsServiceName = asString(obj.get(KEY_MDNS_SERVICE_NAME));
+        if (mdnsServiceName != null && mdnsServiceName.isEmpty()) {
+            mdnsServiceName = null;
+        }
         String lastIp = asString(obj.get(KEY_LAST_IP));
+        if (lastIp != null && lastIp.isEmpty()) {
+            lastIp = null;
+        }
         int lastTcpPort = (int) asLong(obj.get(KEY_LAST_TCP_PORT), 0L);
         if (lastTcpPort < 0 || lastTcpPort > 65535) {
             lastTcpPort = 0;
@@ -190,6 +246,14 @@ public final class SavedSenderCodec {
         String modeStr = asString(obj.get(KEY_MODE));
         SavedSender.Mode mode = parseMode(modeStr);
         long lastConnectedMs = asLong(obj.get(KEY_LAST_CONNECTED_MS), 0L);
+        boolean pinned = asBoolean(obj.get(KEY_PINNED), false);
+        int resolutionIndex = (int) asLong(obj.get(KEY_RESOLUTION_INDEX), -1L);
+        int bitrateIndex = (int) asLong(obj.get(KEY_BITRATE_INDEX), -1L);
+        Boolean audioEnabled = asNullableBoolean(obj.get(KEY_AUDIO_ENABLED));
+        String gamepadMode = asString(obj.get(KEY_GAMEPAD_MODE));
+        if (gamepadMode != null && gamepadMode.isEmpty()) {
+            gamepadMode = null;
+        }
         return new SavedSender(
                 id,
                 displayName,
@@ -198,7 +262,12 @@ public final class SavedSenderCodec {
                 lastTcpPort,
                 lastTlsPort,
                 mode,
-                lastConnectedMs);
+                lastConnectedMs,
+                pinned,
+                resolutionIndex,
+                bitrateIndex,
+                audioEnabled,
+                gamepadMode);
     }
 
     private static SavedSender.Mode parseMode(@Nullable String modeStr) {
@@ -218,6 +287,18 @@ public final class SavedSenderCodec {
             return ((Number) value).longValue();
         }
         return defaultValue;
+    }
+
+    private static boolean asBoolean(@Nullable Object value, boolean defaultValue) {
+        if (value instanceof Boolean) {
+            return (Boolean) value;
+        }
+        return defaultValue;
+    }
+
+    @Nullable
+    private static Boolean asNullableBoolean(@Nullable Object value) {
+        return value instanceof Boolean ? (Boolean) value : null;
     }
 
     /** Minimal recursive-descent parser for JSON arrays of objects. */

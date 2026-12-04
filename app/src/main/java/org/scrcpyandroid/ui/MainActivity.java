@@ -23,6 +23,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -81,6 +82,9 @@ public class MainActivity extends AppCompatActivity {
     private UsbManager usbManager;
     private InputManager inputManager;
     private UsbAdb.DeviceInfo selected;
+    private String selectedUsbDeviceName;
+    @Nullable
+    private Runnable activeQrPairingCheck;
     private boolean pendingStart;
     private UsbDevice pendingDevice;
     private boolean usbBridgeBusy;
@@ -267,6 +271,9 @@ public class MainActivity extends AppCompatActivity {
                 refreshWifiUi();
                 if (refreshSheetCallback != null) {
                     refreshSheetCallback.run();
+                }
+                if (activeQrPairingCheck != null) {
+                    activeQrPairingCheck.run();
                 }
             }
         }
@@ -785,7 +792,17 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        selected = devices.get(0);
+        UsbAdb.DeviceInfo picked = devices.get(0);
+        if (selectedUsbDeviceName != null) {
+            for (UsbAdb.DeviceInfo info : devices) {
+                if (selectedUsbDeviceName.equals(info.device.getDeviceName())) {
+                    picked = info;
+                    break;
+                }
+            }
+        }
+        selected = picked;
+        selectedUsbDeviceName = selected.device.getDeviceName();
         if (wifiMode) {
             return;
         }
@@ -793,19 +810,141 @@ public class MainActivity extends AppCompatActivity {
         clearStatus();
         String name = UsbAdb.displayName(selected.device);
         boolean granted = usbManager.hasPermission(selected.device);
+        if (devices.size() > 1) {
+            usbStatus.setText(getString(R.string.usb_picker_count, name, devices.size()));
+            usbStatus.setClickable(true);
+            usbStatus.setOnClickListener(v -> showUsbPickerDialog(devices));
+        } else {
+            usbStatus.setText(getString(granted ? R.string.usb_ready_detail : R.string.usb_found_detail, name));
+            usbStatus.setClickable(true);
+            usbStatus.setOnClickListener(v -> showEditUsbProfileDialog(selected.device));
+        }
         if (granted) {
-            usbStatus.setText(getString(R.string.usb_ready_detail, name));
             applyHeroStyle(UsbHeroView.State.READY, R.color.status_connected,
                     R.string.hero_chip_connected, R.string.hero_title_ready);
             switchWifiButton.setVisibility(View.VISIBLE);
             switchWifiButton.setEnabled(!usbBridgeBusy);
         } else {
-            usbStatus.setText(getString(R.string.usb_found_detail, name));
             applyHeroStyle(UsbHeroView.State.FOUND, R.color.status_warning,
                     R.string.hero_chip_permission, R.string.hero_title_found);
             switchWifiButton.setVisibility(View.INVISIBLE);
             switchWifiButton.setEnabled(!usbBridgeBusy);
         }
+    }
+
+    private void showUsbPickerDialog(@NonNull List<UsbAdb.DeviceInfo> devices) {
+        if (isFinishing() || isDestroyed() || devices.isEmpty()) {
+            return;
+        }
+        dismissActiveDialogs();
+        String[] labels = new String[devices.size()];
+        int checked = 0;
+        for (int i = 0; i < devices.size(); i++) {
+            UsbDevice d = devices.get(i).device;
+            labels[i] = UsbAdb.displayName(d) + " (" + String.format(java.util.Locale.US, "%04x:%04x", d.getVendorId(), d.getProductId()) + ")";
+            if (selected != null && d.getDeviceName().equals(selected.device.getDeviceName())) {
+                checked = i;
+            }
+        }
+        final int[] chosen = {checked};
+        activeDialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.usb_picker_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> chosen[0] = which)
+                .setPositiveButton(R.string.close, (dialog, which) -> {
+                    if (chosen[0] >= 0 && chosen[0] < devices.size()) {
+                        selectedUsbDeviceName = devices.get(chosen[0]).device.getDeviceName();
+                        refreshDevice();
+                    }
+                })
+                .setNeutralButton(R.string.sender_edit, (dialog, which) -> {
+                    if (chosen[0] >= 0 && chosen[0] < devices.size()) {
+                        UsbDevice d = devices.get(chosen[0]).device;
+                        selectedUsbDeviceName = d.getDeviceName();
+                        refreshDevice();
+                        showEditUsbProfileDialog(d);
+                    }
+                })
+                .show();
+    }
+
+    private static String usbProfileKey(@NonNull UsbDevice device) {
+        return String.format(java.util.Locale.US, "%04x:%04x:%s",
+                device.getVendorId(), device.getProductId(), UsbAdb.displayName(device));
+    }
+
+    private void showEditUsbProfileDialog(@NonNull UsbDevice device) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        dismissActiveDialogs();
+        String key = usbProfileKey(device);
+        int curRes = org.scrcpyandroid.adb.UsbSenderProfilesStore.getResolutionIndex(this, key);
+        int curBit = org.scrcpyandroid.adb.UsbSenderProfilesStore.getBitrateIndex(this, key);
+        Boolean curAudio = org.scrcpyandroid.adb.UsbSenderProfilesStore.getAudioEnabled(this, key);
+
+        float density = getResources().getDisplayMetrics().density;
+        int pad = Math.round(20 * density);
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(pad, pad / 2, pad, pad / 2);
+
+        android.widget.Spinner resSpinner = createProfileSpinner(container, R.string.resolution, R.array.resolution_labels, curRes);
+        android.widget.Spinner bitSpinner = createProfileSpinner(container, R.string.bitrate, R.array.bitrate_labels, curBit);
+        android.widget.Spinner audioSpinner = createAudioProfileSpinner(container, curAudio);
+
+        activeDialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.sender_edit_title) + " · " + UsbAdb.displayName(device))
+                .setView(container)
+                .setPositiveButton(R.string.save, (dialog, which) -> {
+                    int newRes = resSpinner.getSelectedItemPosition() - 1;
+                    int newBit = bitSpinner.getSelectedItemPosition() - 1;
+                    Boolean newAudio = audioSpinner.getSelectedItemPosition() == 0 ? null
+                            : (audioSpinner.getSelectedItemPosition() == 1);
+                    org.scrcpyandroid.adb.UsbSenderProfilesStore.saveProfile(
+                            this, key, newRes, newBit, newAudio, null);
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private android.widget.Spinner createProfileSpinner(LinearLayout parent, int titleRes, int labelsArrayRes, int currentIdx) {
+        TextView label = new TextView(this);
+        label.setText(titleRes);
+        parent.addView(label);
+
+        String[] raw = getResources().getStringArray(labelsArrayRes);
+        String[] items = new String[raw.length + 1];
+        items[0] = getString(R.string.sender_profile_global);
+        System.arraycopy(raw, 0, items, 1, raw.length);
+
+        android.widget.Spinner spinner = new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_item, items);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        spinner.setSelection(Math.max(0, Math.min(items.length - 1, currentIdx + 1)));
+        parent.addView(spinner);
+        return spinner;
+    }
+
+    private android.widget.Spinner createAudioProfileSpinner(LinearLayout parent, @Nullable Boolean currentAudio) {
+        TextView label = new TextView(this);
+        label.setText(R.string.stream_audio);
+        parent.addView(label);
+
+        String[] items = new String[]{
+                getString(R.string.sender_profile_global),
+                getString(R.string.yes),
+                getString(R.string.no)
+        };
+        android.widget.Spinner spinner = new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_item, items);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        spinner.setSelection(currentAudio == null ? 0 : (currentAudio ? 1 : 2));
+        parent.addView(spinner);
+        return spinner;
     }
 
     // -------------------------------------------------------------------------
@@ -1300,12 +1439,26 @@ public class MainActivity extends AppCompatActivity {
         }
 
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_wifi_pair, null);
+        com.google.android.material.button.MaterialButtonToggleGroup pairModeToggle =
+                dialogView.findViewById(R.id.pair_mode_toggle);
+        View qrContainer = dialogView.findViewById(R.id.pair_qr_container);
+        View codeContainer = dialogView.findViewById(R.id.pair_code_container);
+        android.widget.ImageView qrImage = dialogView.findViewById(R.id.pair_qr_image);
+        TextView qrStatusText = dialogView.findViewById(R.id.pair_qr_status);
         TextInputLayout codeLayout = dialogView.findViewById(R.id.pair_code_layout);
         TextInputEditText codeInput = dialogView.findViewById(R.id.pair_code_input);
         TextInputLayout addressLayout = dialogView.findViewById(R.id.pair_address_layout);
         TextInputEditText addressInput = dialogView.findViewById(R.id.pair_address_input);
         TextInputEditText labelInput = dialogView.findViewById(R.id.pair_label_input);
         TextView pairStatusText = dialogView.findViewById(R.id.pair_status_text);
+
+        final String qrServiceName = "studio-" + randomAlnum(10);
+        final String qrPassword = randomAlnum(12);
+        final String qrPayload = org.scrcpyandroid.wifi.QrCodeGenerator.formatAdbPairingPayload(
+                qrServiceName, qrPassword);
+        android.graphics.Bitmap qrBitmap = org.scrcpyandroid.wifi.QrCodeGenerator.renderBitmap(
+                org.scrcpyandroid.wifi.QrCodeGenerator.encode(qrPayload), 512);
+        qrImage.setImageBitmap(qrBitmap);
 
         DiscoveredService detected = preferredPairingService != null
                 ? preferredPairingService
@@ -1325,6 +1478,7 @@ public class MainActivity extends AppCompatActivity {
                 .create();
         activeDialog = dialog;
         final AtomicBoolean pairCancelled = new AtomicBoolean(false);
+        final AtomicBoolean qrPairStarted = new AtomicBoolean(false);
         final java.util.concurrent.atomic.AtomicReference<java.io.Closeable> activePairHandle = new java.util.concurrent.atomic.AtomicReference<>();
 
         dialog.setCanceledOnTouchOutside(false);
@@ -1332,6 +1486,7 @@ public class MainActivity extends AppCompatActivity {
             if (activeDialog == dialog) {
                 activeDialog = null;
             }
+            activeQrPairingCheck = null;
             pairCancelled.set(true);
             java.io.Closeable handle = activePairHandle.getAndSet(null);
             if (handle != null) {
@@ -1344,6 +1499,88 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
 
         Button pairButton = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+        Runnable updatePairModeUi = () -> {
+            boolean isQr = pairModeToggle.getCheckedButtonId() == R.id.pair_mode_qr;
+            qrContainer.setVisibility(isQr ? View.VISIBLE : View.GONE);
+            codeContainer.setVisibility(isQr ? View.GONE : View.VISIBLE);
+            pairButton.setVisibility(isQr ? View.GONE : View.VISIBLE);
+        };
+        pairModeToggle.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (isChecked) {
+                updatePairModeUi.run();
+                if (checkedId == R.id.pair_mode_qr && activeQrPairingCheck != null) {
+                    activeQrPairingCheck.run();
+                }
+            }
+        });
+        updatePairModeUi.run();
+
+        activeQrPairingCheck = () -> {
+            if (pairCancelled.get() || !dialog.isShowing() || pairModeToggle.getCheckedButtonId() != R.id.pair_mode_qr) {
+                return;
+            }
+            for (DiscoveredService svc : pairingServices) {
+                if (svc.serviceName != null && svc.serviceName.equals(qrServiceName) && svc.port > 0) {
+                    if (!qrPairStarted.compareAndSet(false, true)) {
+                        return;
+                    }
+                    String customLabel = textOf(labelInput).trim();
+                    qrStatusText.setText(R.string.wifi_pair_qr_pairing);
+                    Thread qrThread = new Thread(() -> {
+                        if (pairCancelled.get()) {
+                            return;
+                        }
+                        try {
+                            AdbCrypto crypto = AdbKeys.loadOrCreate(getApplicationContext());
+                            java.io.Closeable handle = AdbPairingClient.pairAsync(svc.host, svc.port, qrPassword, crypto,
+                                    new AdbPairingClient.Callback() {
+                                        @Override
+                                        public void onSuccess(@Nullable String deviceGuid) {
+                                            runOnUiThread(() -> {
+                                                if (pairCancelled.get() || !dialog.isShowing() || isFinishing() || isDestroyed()) {
+                                                    return;
+                                                }
+                                                handlePairSuccess(dialog, svc.host, deviceGuid, customLabel);
+                                            });
+                                        }
+
+                                        @Override
+                                        public void onError(@NonNull Exception e) {
+                                            runOnUiThread(() -> {
+                                                if (pairCancelled.get() || !dialog.isShowing() || isFinishing() || isDestroyed()) {
+                                                    return;
+                                                }
+                                                qrPairStarted.set(false);
+                                                qrStatusText.setText(R.string.wifi_err_pair_failed);
+                                            });
+                                        }
+                                    });
+                            activePairHandle.set(handle);
+                            if (pairCancelled.get()) {
+                                java.io.Closeable stale = activePairHandle.getAndSet(null);
+                                if (stale != null) {
+                                    try {
+                                        stale.close();
+                                    } catch (java.io.IOException ignored) {
+                                    }
+                                }
+                            }
+                        } catch (Exception e) {
+                            runOnUiThread(() -> {
+                                if (pairCancelled.get() || !dialog.isShowing() || isFinishing() || isDestroyed()) {
+                                    return;
+                                }
+                                qrPairStarted.set(false);
+                                qrStatusText.setText(R.string.wifi_err_pair_failed);
+                            });
+                        }
+                    }, "scrcpy-qr-pair");
+                    qrThread.setDaemon(true);
+                    qrThread.start();
+                    return;
+                }
+            }
+        };
         pairButton.setOnClickListener(v -> {
             codeLayout.setError(null);
             addressLayout.setError(null);
@@ -1742,6 +1979,8 @@ public class MainActivity extends AppCompatActivity {
             TextView nameView = row.findViewById(R.id.sender_name);
             TextView addressView = row.findViewById(R.id.sender_address);
             TextView badgeView = row.findViewById(R.id.sender_badge);
+            row.findViewById(R.id.sender_pin_button).setVisibility(View.GONE);
+            row.findViewById(R.id.sender_edit_button).setVisibility(View.GONE);
 
             SavedSender matched = findMatchingSavedSender(svc, savedSenders);
             nameView.setText(matched != null ? matched.displayName : svc.serviceName);
@@ -1768,6 +2007,8 @@ public class MainActivity extends AppCompatActivity {
             TextView nameView = row.findViewById(R.id.sender_name);
             TextView addressView = row.findViewById(R.id.sender_address);
             TextView badgeView = row.findViewById(R.id.sender_badge);
+            row.findViewById(R.id.sender_pin_button).setVisibility(View.GONE);
+            row.findViewById(R.id.sender_edit_button).setVisibility(View.GONE);
 
             nameView.setText(svc.serviceName);
             addressView.setText(svc.address());
@@ -1791,6 +2032,8 @@ public class MainActivity extends AppCompatActivity {
             TextView nameView = row.findViewById(R.id.sender_name);
             TextView addressView = row.findViewById(R.id.sender_address);
             TextView badgeView = row.findViewById(R.id.sender_badge);
+            ImageButton pinButton = row.findViewById(R.id.sender_pin_button);
+            ImageButton editButton = row.findViewById(R.id.sender_edit_button);
             ImageButton forgetButton = row.findViewById(R.id.sender_forget_button);
 
             nameView.setText(sender.displayName);
@@ -1803,10 +2046,28 @@ public class MainActivity extends AppCompatActivity {
                 styleBadge(badgeView, R.string.wifi_badge_paired, R.color.status_connected);
             }
 
+            pinButton.setVisibility(View.VISIBLE);
+            pinButton.setImageResource(sender.pinned ? R.drawable.ic_star : R.drawable.ic_star_outline);
+            pinButton.setContentDescription(getString(sender.pinned ? R.string.sender_unpin : R.string.sender_pin));
+            pinButton.setOnClickListener(v -> {
+                SavedSender updated = sender.withPinned(!sender.pinned);
+                savedSendersStore.upsert(updated);
+                if (selectedSavedSender != null && sender.id.equals(selectedSavedSender.id)) {
+                    selectedSavedSender = updated;
+                }
+                populateSenderSheet(sheetView, sheet);
+                refreshWifiUi();
+            });
+
+            editButton.setVisibility(View.VISIBLE);
+            editButton.setContentDescription(getString(R.string.sender_edit));
+            editButton.setOnClickListener(v -> showEditSavedSenderDialog(sender, sheetView, sheet));
+
             forgetButton.setVisibility(View.VISIBLE);
             forgetButton.setContentDescription(
                     getString(R.string.wifi_forget_sender_cd, sender.displayName));
             forgetButton.setOnClickListener(v -> {
+                final SavedSender removed = sender;
                 savedSendersStore.remove(sender.id);
                 if (selectedSavedSender != null && sender.id.equals(selectedSavedSender.id)) {
                     selectedSavedSender = null;
@@ -1815,6 +2076,18 @@ public class MainActivity extends AppCompatActivity {
                 }
                 populateSenderSheet(sheetView, sheet);
                 refreshWifiUi();
+                com.google.android.material.snackbar.Snackbar.make(
+                                sheetView,
+                                getString(R.string.sender_deleted_snackbar, removed.displayName),
+                                com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                        .setAction(R.string.undo, undoView -> {
+                            savedSendersStore.upsert(removed);
+                            if (sheet.isShowing()) {
+                                populateSenderSheet(sheetView, sheet);
+                            }
+                            refreshWifiUi();
+                        })
+                        .show();
             });
 
             row.setOnClickListener(v -> {
@@ -1901,16 +2174,151 @@ public class MainActivity extends AppCompatActivity {
         launchMirror(ConnectionTarget.usb(device));
     }
 
+    private static String randomAlnum(int length) {
+        final String chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+        java.security.SecureRandom rng = new java.security.SecureRandom();
+        StringBuilder sb = new StringBuilder(length);
+        for (int i = 0; i < length; i++) {
+            sb.append(chars.charAt(rng.nextInt(chars.length())));
+        }
+        return sb.toString();
+    }
+
+    private void showEditSavedSenderDialog(
+            @NonNull SavedSender sender,
+            @NonNull View sheetView,
+            @NonNull BottomSheetDialog sheet) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        int pad = Math.round(20 * density);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(pad, pad / 2, pad, pad / 2);
+        scroll.addView(container);
+
+        EditText nameInput = new EditText(this);
+        nameInput.setHint(R.string.wifi_manual_label_hint);
+        nameInput.setText(sender.displayName);
+        nameInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        container.addView(nameInput);
+
+        EditText ipInput = new EditText(this);
+        ipInput.setHint(R.string.wifi_manual_ip_hint);
+        ipInput.setText(sender.lastIp != null ? sender.lastIp : "");
+        ipInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        container.addView(ipInput);
+
+        EditText portInput = new EditText(this);
+        portInput.setHint(R.string.wifi_manual_port_hint);
+        portInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        int curPort = sender.mode == SavedSender.Mode.TCP_5555 ? sender.lastTcpPort : sender.lastTlsPort;
+        if (curPort > 0) {
+            portInput.setText(String.valueOf(curPort));
+        }
+        portInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        container.addView(portInput);
+
+        android.widget.Spinner resSpinner = createProfileSpinner(container, R.string.resolution, R.array.resolution_labels, sender.resolutionIndex);
+        android.widget.Spinner bitSpinner = createProfileSpinner(container, R.string.bitrate, R.array.bitrate_labels, sender.bitrateIndex);
+        android.widget.Spinner audioSpinner = createAudioProfileSpinner(container, sender.audioEnabled);
+
+        if (activeDialog != null && activeDialog.isShowing()) {
+            activeDialog.dismiss();
+        }
+        activeDialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.sender_edit_title)
+                .setView(scroll)
+                .setPositiveButton(R.string.save, (dialog, which) -> {
+                    String newName = nameInput.getText().toString().trim();
+                    if (newName.isEmpty()) {
+                        newName = sender.displayName;
+                    }
+                    String newIp = ipInput.getText().toString().trim();
+                    if (newIp.isEmpty()) {
+                        newIp = sender.lastIp;
+                    }
+                    int newPort = curPort;
+                    String portStr = portInput.getText().toString().trim();
+                    if (!portStr.isEmpty()) {
+                        try {
+                            int parsed = Integer.parseInt(portStr);
+                            if (parsed >= 1 && parsed <= 65535) {
+                                newPort = parsed;
+                            }
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                    int newRes = resSpinner.getSelectedItemPosition() - 1;
+                    int newBit = bitSpinner.getSelectedItemPosition() - 1;
+                    Boolean newAudio = audioSpinner.getSelectedItemPosition() == 0 ? null
+                            : (audioSpinner.getSelectedItemPosition() == 1);
+                    int updatedTcpPort = sender.mode == SavedSender.Mode.TCP_5555 ? newPort : sender.lastTcpPort;
+                    int updatedTlsPort = sender.mode == SavedSender.Mode.TLS ? newPort : sender.lastTlsPort;
+                    SavedSender updated = sender.withProfile(
+                            newName,
+                            newIp,
+                            updatedTcpPort,
+                            updatedTlsPort,
+                            sender.pinned,
+                            newRes,
+                            newBit,
+                            newAudio,
+                            sender.gamepadMode);
+                    savedSendersStore.upsert(updated);
+                    if (selectedSavedSender != null && sender.id.equals(selectedSavedSender.id)) {
+                        selectedSavedSender = updated;
+                    }
+                    if (sheet.isShowing()) {
+                        populateSenderSheet(sheetView, sheet);
+                    }
+                    refreshWifiUi();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
     private void launchMirror(@NonNull ConnectionTarget target) {
         SharedPreferences prefs = getSharedPreferences(ScrcpyApp.PREFS, MODE_PRIVATE);
         String[] resValues = getResources().getStringArray(R.array.resolution_values);
         String[] bitValues = getResources().getStringArray(R.array.bitrate_values);
-        int resIndex = Math.max(0, Math.min(resValues.length - 1, prefs.getInt(PREF_RESOLUTION, 3)));
-        int bitIndex = Math.max(0, Math.min(bitValues.length - 1, prefs.getInt(PREF_BITRATE, 0)));
+        int globalResIdx = prefs.getInt(PREF_RESOLUTION, 3);
+        int globalBitIdx = prefs.getInt(PREF_BITRATE, 0);
+        boolean globalAudio = prefs.getBoolean(PREF_AUDIO, true);
+        String globalGamepadMode = "auto";
+
+        int resIdx = globalResIdx;
+        int bitIdx = globalBitIdx;
+        boolean audio = globalAudio;
+        String gamepadMode = globalGamepadMode;
+
+        if (target.isWifi() && target.savedSenderId != null) {
+            SavedSender profile = savedSendersStore.findById(target.savedSenderId);
+            if (profile != null) {
+                resIdx = org.scrcpyandroid.adb.UsbSenderProfilesStore.resolveInt(profile.resolutionIndex, globalResIdx);
+                bitIdx = org.scrcpyandroid.adb.UsbSenderProfilesStore.resolveInt(profile.bitrateIndex, globalBitIdx);
+                audio = org.scrcpyandroid.adb.UsbSenderProfilesStore.resolveBoolean(profile.audioEnabled, globalAudio);
+                gamepadMode = org.scrcpyandroid.adb.UsbSenderProfilesStore.resolveString(profile.gamepadMode, globalGamepadMode);
+            }
+        } else if (target.usbDevice != null) {
+            String key = usbProfileKey(target.usbDevice);
+            resIdx = org.scrcpyandroid.adb.UsbSenderProfilesStore.resolveInt(
+                    org.scrcpyandroid.adb.UsbSenderProfilesStore.getResolutionIndex(this, key), globalResIdx);
+            bitIdx = org.scrcpyandroid.adb.UsbSenderProfilesStore.resolveInt(
+                    org.scrcpyandroid.adb.UsbSenderProfilesStore.getBitrateIndex(this, key), globalBitIdx);
+            audio = org.scrcpyandroid.adb.UsbSenderProfilesStore.resolveBoolean(
+                    org.scrcpyandroid.adb.UsbSenderProfilesStore.getAudioEnabled(this, key), globalAudio);
+            gamepadMode = org.scrcpyandroid.adb.UsbSenderProfilesStore.resolveString(
+                    org.scrcpyandroid.adb.UsbSenderProfilesStore.getGamepadMode(this, key), globalGamepadMode);
+        }
+
+        int resIndex = Math.max(0, Math.min(resValues.length - 1, resIdx));
+        int bitIndex = Math.max(0, Math.min(bitValues.length - 1, bitIdx));
         int resolution = Integer.parseInt(resValues[resIndex]);
         int bitrate = Integer.parseInt(bitValues[bitIndex]);
         boolean stayAwake = prefs.getBoolean(PREF_STAY_AWAKE, true);
-        boolean audio = prefs.getBoolean(PREF_AUDIO, true);
 
         Intent intent = new Intent(this, MirrorActivity.class);
         intent.putExtra(MirrorActivity.EXTRA_TARGET, target);
@@ -1921,7 +2329,7 @@ public class MainActivity extends AppCompatActivity {
         intent.putExtra(MirrorActivity.EXTRA_BITRATE, bitrate);
         intent.putExtra(MirrorActivity.EXTRA_STAY_AWAKE, stayAwake);
         intent.putExtra(MirrorActivity.EXTRA_AUDIO, audio);
-        intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_MODE, "auto");
+        intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_MODE, gamepadMode);
         startActivity(intent);
     }
 
