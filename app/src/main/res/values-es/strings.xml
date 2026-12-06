@@ -79,13 +79,20 @@
     <string name="mirror_vol_down">Vol −</string>
     <string name="mirror_notifications">Notif.</string>
     <string name="mirror_menu">Menú</string>
-    <string name="mirror_text">Texto</string>
     <string name="gamepad_status_none">Mando: —</string>
     <string name="gamepad_status_on">Mando: %1$s</string>
+    <string name="gamepad_status_multi">Mandos: %1$d activos</string>
+    <string name="gamepad_mode">Disposición del mando</string>
+    <string name="gamepad_deadzone_value">Zona muerta de sticks: %1$d%%</string>
+    <string name="gamepad_rumble">Vibración del mando</string>
+    <string name="gamepad_rumble_desc">Reenvío de vibración de fuerza</string>
+    <string-array name="gamepad_mode_labels">
+        <item>Auto</item>
+        <item>Xbox</item>
+        <item>PlayStation</item>
+    </string-array>
     <string name="gamepad_attached">Mando reenviado al Emisor: %1$s</string>
     <string name="gamepad_default_name">Mando</string>
-    <string name="send_text_title">Enviar texto al Emisor</string>
-    <string name="send">Enviar</string>
 
     <string name="usb_permission_denied">Permiso USB denegado. Vuelve a intentarlo y acepta el aviso de Android.</string>
     <string name="no_device">No hay ningún dispositivo ADB conectado.</string>
@@ -237,6 +244,35 @@
     <string name="wifi_err_tcp5555_reconnect">No se pudo reconectar por el puerto TCP 5555.</string>
     <string name="wifi_status_waiting_port">Emparejado con %1$s — esperando puerto de depuración inalámbrica…</string>
     <string name="switch_wifi_interrupted">El cambio a Wi-Fi fue interrumpido.</string>
+    <string name="usb_err_no_adb_interface">El dispositivo no expone una interfaz ADB. Activa la depuración USB en el Emisor.</string>
+    <string name="usb_err_missing_permission">Falta el permiso USB de Android. Vuelve a conectar y acepta el aviso.</string>
+    <string name="usb_err_open_failed">No se pudo abrir el dispositivo USB (permiso denegado).</string>
+    <string name="usb_err_claim_failed">No se pudo reclamar la interfaz ADB. Otro servicio podría estar usando el dispositivo.</string>
+    <string name="usb_err_no_bulk_endpoints">La interfaz ADB no tiene endpoints bulk IN/OUT.</string>
+    <string name="usb_diag_interface">  interfaz %1$d: clase=%2$s sub=%3$s proto=%4$s</string>
+    <string name="usb_diag_endpoint">    endpoint 0x%1$s %2$s tipo=%3$d max=%4$d</string>
+    <string name="stage_checking_server">Comprobando servidor en el Emisor…</string>
+    <string name="wifi_retrying_discover">Buscando puerto actualizado de depuración inalámbrica…</string>
+    <string name="turn_screen_off">Apagar pantalla del Emisor al conectar</string>
+    <string name="turn_screen_off_desc">Apaga la pantalla física del Emisor apenas comienza el espejo.</string>
+    <string name="power_off_on_close">Apagar Emisor al desconectar</string>
+    <string name="power_off_on_close_desc">Apaga la pantalla del Emisor al cerrar la sesión de espejo.</string>
+    <string name="clipboard_sync">Sincronizar portapapeles</string>
+    <string name="clipboard_sync_desc">Sincroniza automáticamente el texto del portapapeles entre Host y Emisor.</string>
+    <string name="mirror_screen_off">Apagar pant.</string>
+    <string name="mirror_screen_on">Encender pant.</string>
+    <string name="mirror_mute">Silenciar</string>
+    <string name="mirror_unmute">Activar audio</string>
+    <string name="mirror_stats">Stats</string>
+    <string name="mirror_stats_format">%1$d fps · %2$.1f Mbps · %3$d desc.</string>
+    <string name="mirror_paste">Pegar</string>
+    <string name="mirror_keyboard">Teclado</string>
+    <string name="mirror_keyboard_hint">Escribe para enviar al Emisor…</string>
+    <string name="mirror_scale_fit">Ajustar</string>
+    <string name="mirror_scale_fill">Rellenar</string>
+    <string name="mirror_scale_stretch">Estirar</string>
+    <string name="mirror_zoom">Zoom</string>
+    <string name="mirror_zoom_exit">Salir zoom (%1$.1fx)</string>
     <string name="video_codec">Códec de vídeo</string>
     <string name="audio_codec">Códec de audio</string>
     <string name="max_fps">FPS máximos</string>
