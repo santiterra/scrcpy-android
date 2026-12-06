@@ -14,6 +14,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Decodes the H.264 stream produced by scrcpy-server and renders it directly
@@ -41,6 +42,8 @@ public final class VideoDecoder {
     private volatile MediaCodec codec;
     private int sessionWidth;
     private int sessionHeight;
+    private final AtomicLong framesRendered = new AtomicLong();
+    private final AtomicLong framesDropped = new AtomicLong();
     private int framesOut;
 
     public VideoDecoder(Surface surface, Listener listener) {
@@ -48,6 +51,14 @@ public final class VideoDecoder {
         this.listener = listener;
         this.thread = new Thread(this::decodeLoop, "scrcpy-decoder");
         this.thread.setDaemon(true);
+    }
+
+    public long getFramesRendered() {
+        return framesRendered.get();
+    }
+
+    public long getFramesDropped() {
+        return framesDropped.get();
     }
 
     public void start() {
@@ -225,6 +236,7 @@ public final class VideoDecoder {
                     // A newer decoded frame is already ready: drop the stale one
                     // instead of queuing multiple frames onto SurfaceFlinger VSYNCs.
                     codec.releaseOutputBuffer(pendingIndex, false);
+                    framesDropped.incrementAndGet();
                 }
                 pendingIndex = outputIndex;
                 if (framesOut++ == 0) {
@@ -243,9 +255,11 @@ public final class VideoDecoder {
             if (running) {
                 // Render on the next VSYNC; never wait for the remote timestamp.
                 codec.releaseOutputBuffer(pendingIndex, System.nanoTime());
+                framesRendered.incrementAndGet();
             } else {
                 // Shutting down: the Surface may already be gone, never render.
                 codec.releaseOutputBuffer(pendingIndex, false);
+                framesDropped.incrementAndGet();
             }
         }
     }

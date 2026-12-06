@@ -2,6 +2,8 @@ package org.scrcpyandroid.ui;
 
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -14,17 +16,20 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.Parcelable;
 import android.os.SystemClock;
+import android.text.Editable;
 import android.text.InputType;
-import android.view.InputDevice;
+import android.text.TextWatcher;
+import android.view.GestureDetector;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -40,6 +45,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import org.scrcpyandroid.R;
@@ -70,6 +76,9 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     public static final String EXTRA_TCP_PORT = "tcp_port";
     public static final String EXTRA_TEST_GAMEPAD = "test_gamepad";
     public static final String EXTRA_GAMEPAD_MODE = "gamepad_mode";
+    public static final String EXTRA_TURN_SCREEN_OFF = "turn_screen_off";
+    public static final String EXTRA_POWER_OFF_ON_CLOSE = "power_off_on_close";
+    public static final String EXTRA_CLIPBOARD_SYNC = "clipboard_sync";
 
     private static final int KEYCODE_BACK_ANDROID = 4;
     private static final int KEYCODE_HOME_ANDROID = 3;
@@ -78,7 +87,6 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     private static final int KEYCODE_VOLUME_UP_ANDROID = 24;
     private static final int KEYCODE_VOLUME_DOWN_ANDROID = 25;
     private static final String ACTION_USB_PERMISSION_RECONNECT = "org.scrcpyandroid.USB_PERMISSION_RECONNECT";
-    /** Max UI-thread wait in surfaceDestroyed for the codec to release the Surface. */
     private static final long SURFACE_RELEASE_TIMEOUT_MS = 500;
 
     private View rootView;
@@ -93,10 +101,25 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     private View toolbar;
     private View toolbarScrim;
 
+    private MaterialButton buttonScreenPower;
+    private MaterialButton buttonMute;
+    private MaterialButton buttonPaste;
+    private MaterialButton buttonStats;
+    private MaterialButton buttonScaleMode;
+    private MaterialButton buttonZoom;
+    private MaterialButton buttonText;
+    private MaterialButton buttonExitZoom;
+    private TextView statsHud;
+    private View imeBar;
+    private EditText imeInput;
+    private MaterialButton buttonCloseIme;
+
     private GamepadController gamepad;
     private InputManager inputManager;
     private UsbManager usbManager;
+    private ClipboardManager clipboardManager;
     private final Handler handler = new Handler(Looper.getMainLooper());
+
     private boolean permissionRequested;
     private boolean recovering;
     private boolean usbErrorShown;
@@ -123,6 +146,72 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     private boolean errorDialogShown;
     private boolean toolbarVisible;
 
+    private boolean turnScreenOff;
+    private boolean powerOffOnClose;
+    private boolean clipboardSync = true;
+    private int clipboardSeq = 0;
+    private String lastSyncedClipboard;
+
+    private boolean senderScreenOff = false;
+    private boolean audioMuted = false;
+    private boolean statsVisible = false;
+    private boolean zoomMode = false;
+    private boolean updatingIme = false;
+
+    private ScaleGestureDetector scaleGestureDetector;
+    private GestureDetector gestureDetector;
+    private float initialPanX = 0f;
+    private float initialPanY = 0f;
+    private boolean panAnchorValid = false;
+    private long lastStatsTime = 0;
+    private long lastStatsBytes = 0;
+    private long lastStatsRendered = 0;
+    private long lastStatsDropped = 0;
+
+    private final Runnable statsRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!statsVisible || session == null) {
+                return;
+            }
+            ScrcpySession.StatsSnapshot snap = session.getStatsSnapshot();
+            long now = SystemClock.uptimeMillis();
+            if (lastStatsTime > 0) {
+                long dt = now - lastStatsTime;
+                if (dt > 0) {
+                    long dBytes = Math.max(0L, snap.videoBytes - lastStatsBytes);
+                    long dRendered = Math.max(0L, snap.framesRendered - lastStatsRendered);
+                    long dDropped = Math.max(0L, snap.framesDropped - lastStatsDropped);
+                    int fps = (int) Math.round((dRendered * 1000.0) / dt);
+                    double mbps = (dBytes * 8.0) / (dt * 1000.0);
+                    statsHud.setText(getString(R.string.mirror_stats_format, fps, mbps, dDropped));
+                }
+            }
+            lastStatsTime = now;
+            lastStatsBytes = snap.videoBytes;
+            lastStatsRendered = snap.framesRendered;
+            lastStatsDropped = snap.framesDropped;
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    private final ClipboardManager.OnPrimaryClipChangedListener clipListener = () -> {
+        if (!clipboardSync || !connected || clipboardManager == null) {
+            return;
+        }
+        ClipData clip = clipboardManager.getPrimaryClip();
+        if (clip != null && clip.getItemCount() > 0) {
+            CharSequence textSeq = clip.getItemAt(0).getText();
+            if (textSeq != null) {
+                String text = textSeq.toString();
+                if (!text.isEmpty() && !text.equals(lastSyncedClipboard)) {
+                    lastSyncedClipboard = text;
+                    withControls(c -> c.sendSetClipboard(++clipboardSeq, text, false));
+                }
+            }
+        }
+    };
+
     private final BroadcastReceiver detachReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -147,13 +236,11 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             permissionRequested = false;
             appendLog(getString(granted
                     ? R.string.log_usb_permission_granted : R.string.log_usb_permission_denied));
-            if (granted) {
-                appendLog(getString(R.string.log_opening_after_permission));
-            }
             if (granted && grantedDevice != null) {
                 target = ConnectionTarget.usb(grantedDevice);
                 recovering = false;
                 handler.removeCallbacks(recoveryPoll);
+                appendLog(getString(R.string.log_opening_after_permission));
                 startSession(surfaceView.getHolder().getSurface());
             } else {
                 showUsbFailure();
@@ -210,8 +297,6 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
 
                 @Override
                 public void onInputDeviceChanged(int deviceId) {
-                    // A controller can re-enumerate (BT -> USB hub) with new
-                    // axis ranges; recompute the layout so the sticks work.
                     if (inputManager != null) {
                         gamepad.onInputDeviceChanged(inputManager.getInputDevice(deviceId));
                     }
@@ -233,21 +318,58 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         int bitrate = getIntent().getIntExtra(EXTRA_BITRATE, 8_000_000);
         boolean stayAwake = getIntent().getBooleanExtra(EXTRA_STAY_AWAKE, true);
         boolean audio = getIntent().getBooleanExtra(EXTRA_AUDIO, true);
+        turnScreenOff = getIntent().getBooleanExtra(EXTRA_TURN_SCREEN_OFF, false);
+        powerOffOnClose = getIntent().getBooleanExtra(EXTRA_POWER_OFF_ON_CLOSE, false);
+        clipboardSync = getIntent().getBooleanExtra(EXTRA_CLIPBOARD_SYNC, true);
+
         options = new ScrcpyOptions(maxSize, bitrate);
         options.stayAwake = stayAwake;
         options.audio = audio;
+        options.powerOffOnClose = powerOffOnClose;
+        options.clipboardAutosync = clipboardSync;
 
         rootView = findViewById(R.id.root);
         menuButton = findViewById(R.id.button_menu);
         surfaceView = findViewById(R.id.surface_view);
+        statusOverlay = findViewById(R.id.status_overlay);
+        progress = findViewById(R.id.progress);
+        statusText = findViewById(R.id.status_text);
+        statusHint = findViewById(R.id.status_hint);
+        cancelButton = findViewById(R.id.button_cancel);
+        gamepadStatus = findViewById(R.id.gamepad_status);
+        toolbar = findViewById(R.id.toolbar);
+        toolbarScrim = findViewById(R.id.toolbar_scrim);
+
+        buttonScreenPower = findViewById(R.id.button_screen_power);
+        buttonMute = findViewById(R.id.button_mute);
+        buttonPaste = findViewById(R.id.button_paste);
+        buttonStats = findViewById(R.id.button_stats);
+        buttonScaleMode = findViewById(R.id.button_scale_mode);
+        buttonZoom = findViewById(R.id.button_zoom);
+        buttonText = findViewById(R.id.button_text);
+        buttonExitZoom = findViewById(R.id.button_exit_zoom);
+        statsHud = findViewById(R.id.stats_hud);
+        imeBar = findViewById(R.id.ime_bar);
+        imeInput = findViewById(R.id.ime_input);
+        buttonCloseIme = findViewById(R.id.button_close_ime);
+
+        if (!options.audio) {
+            buttonMute.setVisibility(View.GONE);
+        }
+
         ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, insets) -> {
             Insets sbInsets = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars()
                             | WindowInsetsCompat.Type.displayCutout());
+            Insets imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
             safeLeft = sbInsets.left;
             safeTop = sbInsets.top;
             safeRight = sbInsets.right;
             safeBottom = sbInsets.bottom;
+            int bottomOffset = Math.max(safeBottom, imeInsets.bottom);
+            if (imeBar != null) {
+                imeBar.setTranslationY(-bottomOffset);
+            }
             applyWindowInsetsToUi();
             return insets;
         });
@@ -260,14 +382,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                 applyWindowInsetsToUi();
             }
         });
-        statusOverlay = findViewById(R.id.status_overlay);
-        progress = findViewById(R.id.progress);
-        statusText = findViewById(R.id.status_text);
-        statusHint = findViewById(R.id.status_hint);
-        cancelButton = findViewById(R.id.button_cancel);
-        gamepadStatus = findViewById(R.id.gamepad_status);
-        toolbar = findViewById(R.id.toolbar);
-        toolbarScrim = findViewById(R.id.toolbar_scrim);
+
         toolbarScrim.setOnClickListener(v -> setToolbarVisible(false));
         toolbar.setOnClickListener(v -> setToolbarVisible(false));
 
@@ -294,8 +409,15 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                 runOnUiThread(() -> gamepadStatus.setText(R.string.gamepad_status_none));
             }
         });
+
         usbManager = (UsbManager) getSystemService(USB_SERVICE);
         inputManager = (InputManager) getSystemService(INPUT_SERVICE);
+        clipboardManager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+
+        if (clipboardManager != null && clipboardSync) {
+            clipboardManager.addPrimaryClipChangedListener(clipListener);
+        }
+
         if (inputManager != null) {
             inputManager.registerInputDeviceListener(inputDeviceListener, null);
         }
@@ -317,7 +439,55 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         }
 
         surfaceView.getHolder().addCallback(this);
-        surfaceView.setOnTouchListener(this::onSurfaceTouch);
+
+        scaleGestureDetector = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScale(ScaleGestureDetector detector) {
+                float scale = surfaceView.getZoomScale() * detector.getScaleFactor();
+                surfaceView.setZoomAndPan(scale, surfaceView.getPanX(), surfaceView.getPanY());
+                buttonExitZoom.setText(getString(R.string.mirror_zoom_exit, surfaceView.getZoomScale()));
+                return true;
+            }
+        });
+
+        gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onDoubleTap(MotionEvent e) {
+                surfaceView.resetZoom();
+                buttonExitZoom.setText(getString(R.string.mirror_zoom_exit, surfaceView.getZoomScale()));
+                return true;
+            }
+        });
+
+        surfaceView.setOnTouchListener((v, event) -> {
+            if (zoomMode) {
+                scaleGestureDetector.onTouchEvent(event);
+                gestureDetector.onTouchEvent(event);
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    initialPanX = event.getRawX() - surfaceView.getPanX();
+                    initialPanY = event.getRawY() - surfaceView.getPanY();
+                    panAnchorValid = true;
+                } else if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
+                    panAnchorValid = false;
+                } else if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1
+                        && !scaleGestureDetector.isInProgress()) {
+                    if (!panAnchorValid) {
+                        initialPanX = event.getRawX() - surfaceView.getPanX();
+                        initialPanY = event.getRawY() - surfaceView.getPanY();
+                        panAnchorValid = true;
+                    } else {
+                        float panX = event.getRawX() - initialPanX;
+                        float panY = event.getRawY() - initialPanY;
+                        surfaceView.setZoomAndPan(surfaceView.getZoomScale(), panX, panY);
+                    }
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    panAnchorValid = false;
+                }
+                return true;
+            }
+            return onSurfaceTouch(v, event);
+        });
 
         setupMenuButton(menuButton);
         cancelButton.setOnClickListener(v -> {
@@ -333,12 +503,136 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         findViewById(R.id.button_vol_up).setOnClickListener(v -> tapKey(KEYCODE_VOLUME_UP_ANDROID));
         findViewById(R.id.button_power).setOnClickListener(v -> tapKey(KEYCODE_POWER_ANDROID));
         findViewById(R.id.button_notifications).setOnClickListener(v -> withControls(ControlWriter::sendExpandNotificationPanel));
-        findViewById(R.id.button_text).setOnClickListener(v -> showTextDialog());
         findViewById(R.id.button_exit).setOnClickListener(v -> finish());
+
+        buttonScreenPower.setOnClickListener(v -> {
+            senderScreenOff = !senderScreenOff;
+            buttonScreenPower.setText(senderScreenOff ? R.string.mirror_screen_on : R.string.mirror_screen_off);
+            withControls(c -> c.sendDisplayPower(!senderScreenOff));
+        });
+
+        buttonMute.setOnClickListener(v -> {
+            audioMuted = !audioMuted;
+            buttonMute.setText(audioMuted ? R.string.mirror_unmute : R.string.mirror_mute);
+            ScrcpySession s = session;
+            if (s != null) {
+                s.setAudioMuted(audioMuted);
+            }
+        });
+
+        buttonPaste.setOnClickListener(v -> {
+            if (clipboardManager != null) {
+                ClipData clip = clipboardManager.getPrimaryClip();
+                if (clip != null && clip.getItemCount() > 0) {
+                    CharSequence text = clip.getItemAt(0).getText();
+                    if (text != null && !text.toString().isEmpty()) {
+                        withControls(c -> c.sendSetClipboard(++clipboardSeq, text.toString(), true));
+                        Toast.makeText(this, R.string.mirror_paste, Toast.LENGTH_SHORT).show();
+                    }
+                }
+            }
+        });
+
+        buttonStats.setOnClickListener(v -> {
+            statsVisible = !statsVisible;
+            statsHud.setVisibility(statsVisible ? View.VISIBLE : View.GONE);
+            handler.removeCallbacks(statsRunnable);
+            if (statsVisible) {
+                lastStatsTime = 0;
+                lastStatsBytes = 0;
+                lastStatsRendered = 0;
+                lastStatsDropped = 0;
+                handler.post(statsRunnable);
+            }
+        });
+
+        buttonScaleMode.setOnClickListener(v -> {
+            AspectSurfaceView.ScaleMode nextMode = surfaceView.cycleScaleMode();
+            exitZoomMode();
+            int labelRes = R.string.mirror_scale_fit;
+            if (nextMode == AspectSurfaceView.ScaleMode.FILL) {
+                labelRes = R.string.mirror_scale_fill;
+            } else if (nextMode == AspectSurfaceView.ScaleMode.STRETCH) {
+                labelRes = R.string.mirror_scale_stretch;
+            }
+            buttonScaleMode.setText(labelRes);
+        });
+
+        buttonZoom.setOnClickListener(v -> {
+            zoomMode = !zoomMode;
+            if (zoomMode) {
+                setToolbarVisible(false);
+                buttonExitZoom.setVisibility(View.VISIBLE);
+                buttonExitZoom.setText(getString(R.string.mirror_zoom_exit, surfaceView.getZoomScale()));
+            } else {
+                exitZoomMode();
+            }
+        });
+
+        buttonExitZoom.setOnClickListener(v -> exitZoomMode());
+
+        buttonText.setOnClickListener(v -> {
+            setToolbarVisible(false);
+            imeBar.setVisibility(View.VISIBLE);
+            updatingIme = true;
+            imeInput.setText(" ");
+            imeInput.setSelection(1);
+            updatingIme = false;
+            imeInput.requestFocus();
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.showSoftInput(imeInput, InputMethodManager.SHOW_IMPLICIT);
+            }
+        });
+
+        buttonCloseIme.setOnClickListener(v -> hideImeBar());
+
+        imeInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (updatingIme) {
+                    return;
+                }
+                updatingIme = true;
+                String text = s.toString();
+                if (text.isEmpty()) {
+                    tapKey(KeyEvent.KEYCODE_DEL);
+                    imeInput.setText(" ");
+                    imeInput.setSelection(1);
+                } else if (!text.startsWith(" ")) {
+                    withControls(c -> c.sendText(text));
+                    imeInput.setText(" ");
+                    imeInput.setSelection(1);
+                } else {
+                    String added = text.substring(1);
+                    if (!added.isEmpty()) {
+                        withControls(c -> c.sendText(added));
+                        imeInput.setText(" ");
+                        imeInput.setSelection(1);
+                    }
+                }
+                updatingIme = false;
+            }
+        });
+
+        imeInput.setOnEditorActionListener((v, actionId, event) -> {
+            tapKey(KeyEvent.KEYCODE_ENTER);
+            return true;
+        });
 
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (imeBar.getVisibility() == View.VISIBLE) {
+                    hideImeBar();
+                    return;
+                }
                 if (toolbarVisible) {
                     setToolbarVisible(false);
                     return;
@@ -346,6 +640,20 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                 tapKey(KEYCODE_BACK_ANDROID);
             }
         });
+    }
+
+    private void exitZoomMode() {
+        zoomMode = false;
+        surfaceView.resetZoom();
+        buttonExitZoom.setVisibility(View.GONE);
+    }
+
+    private void hideImeBar() {
+        imeBar.setVisibility(View.GONE);
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(imeInput.getWindowToken(), 0);
+        }
     }
 
     @Override
@@ -397,17 +705,39 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     }
 
     private void applyToolbarPadding(boolean menuOnEnd) {
-        if (toolbar == null) {
-            return;
-        }
         float density = getResources().getDisplayMetrics().density;
-        int menuReserve = Math.round(70 * density);
-        int edgePad = Math.round(8 * density);
-        int paddingStart = menuOnEnd ? Math.max(safeLeft, edgePad) : Math.max(safeLeft + menuReserve, menuReserve);
-        int paddingEnd = menuOnEnd ? Math.max(safeRight + menuReserve, menuReserve) : Math.max(safeRight, edgePad);
-        int paddingTop = Math.max(safeTop, Math.round(20 * density));
-        int paddingBottom = Math.round(8 * density);
-        toolbar.setPadding(paddingStart, paddingTop, paddingEnd, paddingBottom);
+        if (toolbar != null) {
+            int menuReserve = Math.round(70 * density);
+            int edgePad = Math.round(8 * density);
+            int paddingStart = menuOnEnd ? Math.max(safeLeft, edgePad) : Math.max(safeLeft + menuReserve, menuReserve);
+            int paddingEnd = menuOnEnd ? Math.max(safeRight + menuReserve, menuReserve) : Math.max(safeRight, edgePad);
+            int paddingTop = Math.max(safeTop, Math.round(20 * density));
+            int paddingBottom = Math.round(8 * density);
+            toolbar.setPadding(paddingStart, paddingTop, paddingEnd, paddingBottom);
+        }
+        if (statsHud != null && statsHud.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
+            android.widget.FrameLayout.LayoutParams lp =
+                    (android.widget.FrameLayout.LayoutParams) statsHud.getLayoutParams();
+            int hudPad = Math.round(12 * density);
+            lp.topMargin = Math.max(safeTop, Math.round(24 * density));
+            if (menuOnEnd) {
+                lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+                lp.setMarginStart(Math.max(safeLeft, hudPad));
+                lp.setMarginEnd(0);
+            } else {
+                lp.gravity = android.view.Gravity.TOP | android.view.Gravity.END;
+                lp.setMarginStart(0);
+                lp.setMarginEnd(Math.max(safeRight, hudPad));
+            }
+            statsHud.setLayoutParams(lp);
+        }
+        if (buttonExitZoom != null
+                && buttonExitZoom.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
+            android.widget.FrameLayout.LayoutParams lp =
+                    (android.widget.FrameLayout.LayoutParams) buttonExitZoom.getLayoutParams();
+            lp.bottomMargin = safeBottom + Math.round(20 * density);
+            buttonExitZoom.setLayoutParams(lp);
+        }
     }
 
     private void setupMenuButton(View menuButton) {
@@ -497,33 +827,6 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             activeDialog.dismiss();
         }
         activeDialog = null;
-    }
-
-    private void showTextDialog() {
-        if (isFinishing() || isDestroyed()) {
-            return;
-        }
-        dismissActiveDialog();
-        EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_TEXT);
-        input.setHint(R.string.mirror_text);
-        activeDialog = new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.send_text_title)
-                .setView(input)
-                .setPositiveButton(R.string.send, (dialog, which) -> {
-                    String text = input.getText().toString();
-                    if (!text.isEmpty()) {
-                        withControls(c -> c.sendText(text));
-                    }
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .create();
-        activeDialog.setOnDismissListener(dialog -> {
-            if (activeDialog == dialog) {
-                activeDialog = null;
-            }
-        });
-        activeDialog.show();
     }
 
     private void withControls(ControlAction action) {
@@ -666,16 +969,13 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     }
 
     @Override
-    public void surfaceChanged(@NonNull SurfaceHolder holder, int format, int width, int height) {
-        // No-op: the decoder renders to the surface directly.
-    }
+    public void surfaceChanged(@NonNull SurfaceHolder holder, int format, int width, int height) {}
 
     @Override
     public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
         handler.removeCallbacks(recoveryPoll);
+        handler.removeCallbacks(statsRunnable);
         recovering = false;
-        // The Surface is released when this returns: stop the codec rendering
-        // to it first (bounded wait), then tear down the rest asynchronously.
         stopSession(true);
     }
 
@@ -753,6 +1053,23 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                     if (session != null) {
                         gamepad.setControls(session.getControls());
                         gamepad.attachIfGamepadPresent(MirrorActivity.this);
+                        session.setAudioMuted(audioMuted);
+                        if (turnScreenOff) {
+                            senderScreenOff = true;
+                            buttonScreenPower.setText(R.string.mirror_screen_on);
+                            withControls(c -> c.sendDisplayPower(false));
+                        } else {
+                            senderScreenOff = false;
+                            buttonScreenPower.setText(R.string.mirror_screen_off);
+                        }
+                        if (statsVisible) {
+                            handler.removeCallbacks(statsRunnable);
+                            lastStatsTime = 0;
+                            lastStatsBytes = 0;
+                            lastStatsRendered = 0;
+                            lastStatsDropped = 0;
+                            handler.post(statsRunnable);
+                        }
                     }
                     if (getIntent().getBooleanExtra(EXTRA_TEST_GAMEPAD, false) && isDebuggable()) {
                         gamepad.sendDebugState();
@@ -767,6 +1084,18 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     showError(message);
+                });
+            }
+
+            @Override
+            public void onRemoteClipboard(String text) {
+                runOnUiThread(() -> {
+                    if (clipboardSync && text != null && !text.equals(lastSyncedClipboard) && clipboardManager != null) {
+                        lastSyncedClipboard = text;
+                        try {
+                            clipboardManager.setPrimaryClip(ClipData.newPlainText("scrcpy", text));
+                        } catch (Exception ignored) {}
+                    }
                 });
             }
         };
@@ -822,7 +1151,6 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                 return info;
             }
         }
-        // The device re-enumerated with different IDs (rare hub case).
         return devices.size() == 1 ? devices.get(0) : null;
     }
 
@@ -1003,6 +1331,12 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     @Override
     protected void onDestroy() {
         dismissActiveDialog();
+        if (clipboardManager != null && clipListener != null) {
+            try {
+                clipboardManager.removePrimaryClipChangedListener(clipListener);
+            } catch (Exception ignored) {
+            }
+        }
         stopRetryDiscovery();
         if (usbReceiversRegistered) {
             try {
@@ -1053,7 +1387,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     }
 
     @SuppressWarnings("deprecation")
-    private <T extends Parcelable> T getParcelableExtraCompat(
+    private <T extends android.os.Parcelable> T getParcelableExtraCompat(
             Intent intent, String key, Class<T> clazz) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             return intent.getParcelableExtra(key, clazz);

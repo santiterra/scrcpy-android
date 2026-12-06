@@ -77,6 +77,9 @@ public class MainActivity extends AppCompatActivity {
     static final String PREF_BITRATE = "bitrate";
     static final String PREF_STAY_AWAKE = "stay_awake";
     static final String PREF_AUDIO = "audio";
+    public static final String PREF_TURN_SCREEN_OFF = "turn_screen_off";
+    public static final String PREF_POWER_OFF_ON_CLOSE = "power_off_on_close";
+    public static final String PREF_CLIPBOARD_SYNC = "clipboard_sync";
 
     private UsbManager usbManager;
     private InputManager inputManager;
@@ -1911,6 +1914,9 @@ public class MainActivity extends AppCompatActivity {
         int bitrate = Integer.parseInt(bitValues[bitIndex]);
         boolean stayAwake = prefs.getBoolean(PREF_STAY_AWAKE, true);
         boolean audio = prefs.getBoolean(PREF_AUDIO, true);
+        boolean turnScreenOff = prefs.getBoolean(PREF_TURN_SCREEN_OFF, false);
+        boolean powerOffOnClose = prefs.getBoolean(PREF_POWER_OFF_ON_CLOSE, false);
+        boolean clipboardSync = prefs.getBoolean(PREF_CLIPBOARD_SYNC, true);
 
         Intent intent = new Intent(this, MirrorActivity.class);
         intent.putExtra(MirrorActivity.EXTRA_TARGET, target);
@@ -1921,6 +1927,9 @@ public class MainActivity extends AppCompatActivity {
         intent.putExtra(MirrorActivity.EXTRA_BITRATE, bitrate);
         intent.putExtra(MirrorActivity.EXTRA_STAY_AWAKE, stayAwake);
         intent.putExtra(MirrorActivity.EXTRA_AUDIO, audio);
+        intent.putExtra(MirrorActivity.EXTRA_TURN_SCREEN_OFF, turnScreenOff);
+        intent.putExtra(MirrorActivity.EXTRA_POWER_OFF_ON_CLOSE, powerOffOnClose);
+        intent.putExtra(MirrorActivity.EXTRA_CLIPBOARD_SYNC, clipboardSync);
         intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_MODE, "auto");
         startActivity(intent);
     }

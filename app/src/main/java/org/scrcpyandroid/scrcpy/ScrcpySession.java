@@ -54,6 +54,12 @@ public final class ScrcpySession {
         void onConnected(String deviceName);
 
         void onError(String message);
+
+        default void onRemoteClipboard(String text) {}
+
+        default void onClipboardAck(long sequence) {}
+
+        default void onUhidOutput(int id, byte[] data) {}
     }
 
     private static final String TAG = "ScrcpyUSB";
@@ -81,6 +87,34 @@ public final class ScrcpySession {
     private ConnectionTarget target;
     private ScrcpyOptions options;
     private Listener listener;
+    private final java.util.concurrent.atomic.AtomicLong videoBytesReceived = new java.util.concurrent.atomic.AtomicLong();
+
+    public static final class StatsSnapshot {
+        public final long videoBytes;
+        public final long framesRendered;
+        public final long framesDropped;
+
+        public StatsSnapshot(long videoBytes, long framesRendered, long framesDropped) {
+            this.videoBytes = videoBytes;
+            this.framesRendered = framesRendered;
+            this.framesDropped = framesDropped;
+        }
+    }
+
+    public StatsSnapshot getStatsSnapshot() {
+        long bytes = videoBytesReceived.get();
+        VideoDecoder d = this.decoder;
+        long rendered = d != null ? d.getFramesRendered() : 0;
+        long dropped = d != null ? d.getFramesDropped() : 0;
+        return new StatsSnapshot(bytes, rendered, dropped);
+    }
+
+    public void setAudioMuted(boolean muted) {
+        AudioPlayer p = this.audioPlayer;
+        if (p != null) {
+            p.setMuted(muted);
+        }
+    }
 
     public void start(Context context, ConnectionTarget target, ScrcpyOptions options,
                       Surface surface, Listener listener) {
@@ -386,7 +420,7 @@ public final class ScrcpySession {
                 createdControls.start();
                 startControlDrain(openedControl);
                 if (openedAudio != null) {
-                    AudioPlayer createdAudio = new AudioPlayer(openedAudio);
+                    AudioPlayer createdAudio = new AudioPlayer(openedAudio, context);
                     audioPlayer = createdAudio;
                     createdAudio.start();
                 }
@@ -468,6 +502,7 @@ public final class ScrcpySession {
 
             frames++;
             bytes += size;
+            videoBytesReceived.addAndGet(size);
             if (config) {
                 android.util.Log.i(TAG, "Video config packet after " + frames + " frames, "
                         + bytes + " bytes");
@@ -540,12 +575,57 @@ public final class ScrcpySession {
     private void startControlDrain(final AdbStream stream) {
         Thread drain = new Thread(() -> {
             try {
+                StreamReader reader = new StreamReader(stream);
                 while (!stopped) {
-                    byte[] chunk = stream.read();
-                    if (chunk == null || chunk.length == 0) {
+                    byte[] typeByte = reader.readFully(1);
+                    if (typeByte == null || typeByte.length == 0) {
                         break;
                     }
-                    // Device messages (clipboard/ack/uhid) are not used yet.
+                    int type = typeByte[0] & 0xFF;
+                    if (type == 0) {
+                        // TYPE_CLIPBOARD
+                        byte[] lenBytes = reader.readFully(4);
+                        int len = readIntBigEndian(lenBytes, 0);
+                        if (len < 0 || len > 256 * 1024) {
+                            break;
+                        }
+                        byte[] data = reader.readFully(len);
+                        String text = new String(data, StandardCharsets.UTF_8);
+                        post(() -> {
+                            if (!stopped && listener != null) {
+                                listener.onRemoteClipboard(text);
+                            }
+                        });
+                    } else if (type == 1) {
+                        // TYPE_ACK_CLIPBOARD
+                        byte[] seqBytes = reader.readFully(8);
+                        long seq = readLongBigEndian(seqBytes, 0);
+                        post(() -> {
+                            if (!stopped && listener != null) {
+                                listener.onClipboardAck(seq);
+                            }
+                        });
+                    } else if (type == 2) {
+                        // TYPE_UHID_OUTPUT
+                        byte[] idBytes = reader.readFully(2);
+                        int id = ((idBytes[0] & 0xFF) << 8) | (idBytes[1] & 0xFF);
+                        byte[] sizeBytes = reader.readFully(2);
+                        int size = ((sizeBytes[0] & 0xFF) << 8) | (sizeBytes[1] & 0xFF);
+                        if (size > 4096) {
+                            break;
+                        }
+                        byte[] data = reader.readFully(size);
+                        Listener l = listener;
+                        if (!stopped && l != null) {
+                            post(() -> {
+                                if (!stopped && listener != null) {
+                                    listener.onUhidOutput(id, data);
+                                }
+                            });
+                        }
+                    } else {
+                        break;
+                    }
                 }
             } catch (Exception ignored) {
             }
