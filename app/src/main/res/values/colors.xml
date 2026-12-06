@@ -3,7 +3,7 @@
     <color name="gamepad_row_bg">#12000000</color>
     <color name="gamepad_detected_bg">#33008F80</color>
 
-    <!-- Marca (verde Android, WCAG AA) -->
+    <!-- Brand (Android green, WCAG AA) -->
     <color name="brand">#1E824C</color>
     <color name="on_brand">#FFFFFF</color>
     <color name="brand_container">#E6F4EA</color>

@@ -766,7 +766,7 @@ public class MainActivity extends AppCompatActivity {
                 usbStatus.setText(R.string.usb_unavailable);
                 applyHeroStyle(UsbHeroView.State.IDLE, R.color.status_disconnected,
                         R.string.hero_chip_searching, R.string.step2_title);
-                switchWifiButton.setVisibility(View.INVISIBLE);
+                switchWifiButton.setVisibility(View.GONE);
                 switchWifiButton.setEnabled(!usbBridgeBusy);
             }
             return;
@@ -779,7 +779,7 @@ public class MainActivity extends AppCompatActivity {
                 usbStatus.setText(R.string.usb_not_found);
                 applyHeroStyle(UsbHeroView.State.IDLE, R.color.status_disconnected,
                         R.string.hero_chip_searching, R.string.step2_title);
-                switchWifiButton.setVisibility(View.INVISIBLE);
+                switchWifiButton.setVisibility(View.GONE);
                 switchWifiButton.setEnabled(!usbBridgeBusy);
             }
             return;
@@ -803,7 +803,7 @@ public class MainActivity extends AppCompatActivity {
             usbStatus.setText(getString(R.string.usb_found_detail, name));
             applyHeroStyle(UsbHeroView.State.FOUND, R.color.status_warning,
                     R.string.hero_chip_permission, R.string.hero_title_found);
-            switchWifiButton.setVisibility(View.INVISIBLE);
+            switchWifiButton.setVisibility(View.GONE);
             switchWifiButton.setEnabled(!usbBridgeBusy);
         }
     }
