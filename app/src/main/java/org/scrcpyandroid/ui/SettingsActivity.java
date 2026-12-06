@@ -49,6 +49,9 @@ public class SettingsActivity extends AppCompatActivity {
     private TextView deadzoneLabel;
     private MaterialSwitch stayAwakeSwitch;
     private MaterialSwitch audioSwitch;
+    private MaterialSwitch turnScreenOffSwitch;
+    private MaterialSwitch powerOffOnCloseSwitch;
+    private MaterialSwitch clipboardSyncSwitch;
     private MaterialSwitch quickReconnectSwitch;
     private MaterialSwitch gamepadRumbleSwitch;
     private LinearLayout gamepadList;
@@ -146,6 +149,9 @@ public class SettingsActivity extends AppCompatActivity {
         deadzoneLabel = findViewById(R.id.text_deadzone_label);
         stayAwakeSwitch = findViewById(R.id.switch_awake);
         audioSwitch = findViewById(R.id.switch_audio);
+        turnScreenOffSwitch = findViewById(R.id.switch_turn_screen_off);
+        powerOffOnCloseSwitch = findViewById(R.id.switch_power_off_on_close);
+        clipboardSyncSwitch = findViewById(R.id.switch_clipboard_sync);
         quickReconnectSwitch = findViewById(R.id.switch_wifi_quick_reconnect);
         gamepadRumbleSwitch = findViewById(R.id.switch_gamepad_rumble);
         gamepadList = findViewById(R.id.gamepad_list);
@@ -180,6 +186,18 @@ public class SettingsActivity extends AppCompatActivity {
         audioSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_AUDIO, true));
         audioSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
                 prefs.edit().putBoolean(MainActivity.PREF_AUDIO, isChecked).apply());
+
+        turnScreenOffSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_TURN_SCREEN_OFF, false));
+        turnScreenOffSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(MainActivity.PREF_TURN_SCREEN_OFF, isChecked).apply());
+
+        powerOffOnCloseSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_POWER_OFF_ON_CLOSE, false));
+        powerOffOnCloseSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(MainActivity.PREF_POWER_OFF_ON_CLOSE, isChecked).apply());
+
+        clipboardSyncSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_CLIPBOARD_SYNC, true));
+        clipboardSyncSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(MainActivity.PREF_CLIPBOARD_SYNC, isChecked).apply());
 
         if (quickReconnectSwitch != null) {
             quickReconnectSwitch.setChecked(SavedSendersStore.isQuickReconnectEnabled(this));

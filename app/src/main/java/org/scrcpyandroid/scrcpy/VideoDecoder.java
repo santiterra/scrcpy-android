@@ -14,6 +14,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Decodes the H.264 stream produced by scrcpy-server and renders it directly
@@ -41,6 +42,8 @@ public final class VideoDecoder {
     private volatile MediaCodec codec;
     private int sessionWidth;
     private int sessionHeight;
+    private final AtomicLong framesRendered = new AtomicLong();
+    private final AtomicLong framesDropped = new AtomicLong();
     private int framesOut;
 
     public VideoDecoder(Surface surface, Listener listener) {
@@ -48,6 +51,14 @@ public final class VideoDecoder {
         this.listener = listener;
         this.thread = new Thread(this::decodeLoop, "scrcpy-decoder");
         this.thread.setDaemon(true);
+    }
+
+    public long getFramesRendered() {
+        return framesRendered.get();
+    }
+
+    public long getFramesDropped() {
+        return framesDropped.get();
     }
 
     public void start() {
@@ -91,7 +102,7 @@ public final class VideoDecoder {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
         try {
             while (running) {
-                // Bloqueo real: procesa el frame en cuanto llega, sin dormir 10 ms.
+                // Blocking take: process each frame as soon as it arrives without polling.
                 Frame frame = queue.take();
                 if (!running) {
                     break;
@@ -131,7 +142,7 @@ public final class VideoDecoder {
             height = sessionHeight;
         }
         if (width <= 0 || height <= 0) {
-            throw new IllegalStateException("Tamaño de vídeo desconocido");
+            throw new IllegalStateException("Unknown video size");
         }
 
         List<byte[]> nalUnits = splitAnnexB(config);
@@ -197,12 +208,12 @@ public final class VideoDecoder {
                 }
                 input.clear();
                 if (input.remaining() < frame.data.length) {
-                    throw new IllegalStateException("Frame demasiado grande para el decodificador ("
-                            + frame.data.length + " > " + input.remaining() + ")");
+                    throw new IllegalStateException("Frame too large: "
+                            + frame.data.length + " > " + input.remaining());
                 }
                 input.put(frame.data);
-                // Reloj local: el PTS del Emisor no tiene sentido en el Host y
-                // puede hacer que la Surface retenga frames en el futuro.
+                // Local clock: the Sender's PTS is meaningless on the Host and
+                // could cause the Surface to hold frames in the future.
                 long nowUs = System.nanoTime() / 1000;
                 int flags = frame.keyFrame ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
                 codec.queueInputBuffer(inputIndex, 0, frame.data.length, nowUs, flags);
@@ -225,6 +236,7 @@ public final class VideoDecoder {
                     // A newer decoded frame is already ready: drop the stale one
                     // instead of queuing multiple frames onto SurfaceFlinger VSYNCs.
                     codec.releaseOutputBuffer(pendingIndex, false);
+                    framesDropped.incrementAndGet();
                 }
                 pendingIndex = outputIndex;
                 if (framesOut++ == 0) {
@@ -243,9 +255,11 @@ public final class VideoDecoder {
             if (running) {
                 // Render on the next VSYNC; never wait for the remote timestamp.
                 codec.releaseOutputBuffer(pendingIndex, System.nanoTime());
+                framesRendered.incrementAndGet();
             } else {
                 // Shutting down: the Surface may already be gone, never render.
                 codec.releaseOutputBuffer(pendingIndex, false);
+                framesDropped.incrementAndGet();
             }
         }
     }

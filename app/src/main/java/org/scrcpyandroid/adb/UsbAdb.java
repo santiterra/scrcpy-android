@@ -1,5 +1,6 @@
 package org.scrcpyandroid.adb;
 
+import android.content.Context;
 import android.hardware.usb.UsbConstants;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
@@ -8,6 +9,8 @@ import android.hardware.usb.UsbInterface;
 import android.hardware.usb.UsbManager;
 
 import android.util.Log;
+
+import org.scrcpyandroid.R;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -75,6 +78,10 @@ public final class UsbAdb {
     }
 
     public static String describe(UsbDevice device) {
+        return describe(null, device);
+    }
+
+    public static String describe(Context context, UsbDevice device) {
         StringBuilder sb = new StringBuilder();
         sb.append(displayName(device));
         sb.append("\nVID:PID ")
@@ -82,19 +89,33 @@ public final class UsbAdb {
         sb.append("  /dev/bus/usb/").append(device.getDeviceName());
         for (int i = 0; i < device.getInterfaceCount(); i++) {
             UsbInterface intf = device.getInterface(i);
-            sb.append("\n  interfaz ").append(i)
-                    .append(": clase=").append(String.format("%02x", intf.getInterfaceClass()))
-                    .append(" sub=").append(String.format("%02x", intf.getInterfaceSubclass()))
-                    .append(" proto=").append(String.format("%02x", intf.getInterfaceProtocol()));
+            if (context != null) {
+                sb.append("\n").append(context.getString(R.string.usb_diag_interface, i,
+                        String.format("%02x", intf.getInterfaceClass()),
+                        String.format("%02x", intf.getInterfaceSubclass()),
+                        String.format("%02x", intf.getInterfaceProtocol())));
+            } else {
+                sb.append("\n  interface ").append(i)
+                        .append(": class=").append(String.format("%02x", intf.getInterfaceClass()))
+                        .append(" sub=").append(String.format("%02x", intf.getInterfaceSubclass()))
+                        .append(" proto=").append(String.format("%02x", intf.getInterfaceProtocol()));
+            }
             if (isAdbInterface(intf)) {
                 sb.append("  <- ADB");
             }
             for (int e = 0; e < intf.getEndpointCount(); e++) {
                 UsbEndpoint ep = intf.getEndpoint(e);
-                sb.append("\n    endpoint 0x").append(Integer.toHexString(ep.getAddress()))
-                        .append(ep.getDirection() == UsbConstants.USB_DIR_IN ? " IN" : " OUT")
-                        .append(" tipo=").append(ep.getType())
-                        .append(" max=").append(ep.getMaxPacketSize());
+                if (context != null) {
+                    sb.append("\n").append(context.getString(R.string.usb_diag_endpoint,
+                            Integer.toHexString(ep.getAddress()),
+                            ep.getDirection() == UsbConstants.USB_DIR_IN ? "IN" : "OUT",
+                            ep.getType(), ep.getMaxPacketSize()));
+                } else {
+                    sb.append("\n    endpoint 0x").append(Integer.toHexString(ep.getAddress()))
+                            .append(ep.getDirection() == UsbConstants.USB_DIR_IN ? " IN" : " OUT")
+                            .append(" type=").append(ep.getType())
+                            .append(" max=").append(ep.getMaxPacketSize());
+                }
             }
         }
         return sb.toString();
@@ -106,17 +127,32 @@ public final class UsbAdb {
                 && intf.getInterfaceProtocol() == 0x01;
     }
 
+    private static String msg(Context ctx, int resId, String fallbackEn) {
+        if (ctx != null) {
+            try {
+                return ctx.getString(resId);
+            } catch (Exception ignored) {}
+        }
+        return fallbackEn;
+    }
+
+    public static UsbAdbChannel openChannel(UsbManager manager, UsbDevice device) throws IOException {
+        return openChannel(null, manager, device);
+    }
+
     /**
      * Claims the ADB interface and returns a byte-stream channel over its bulk
      * endpoints. The caller must have USB permission for {@code device}.
      */
-    public static UsbAdbChannel openChannel(UsbManager manager, UsbDevice device) throws IOException {
+    public static UsbAdbChannel openChannel(Context context, UsbManager manager, UsbDevice device) throws IOException {
         UsbInterface intf = findAdbInterface(device);
         if (intf == null) {
-            throw new IOException("El dispositivo no expone una interfaz ADB. Activa la depuración USB.");
+            throw new IOException(msg(context, R.string.usb_err_no_adb_interface,
+                    "Device does not expose an ADB interface. Enable USB debugging on the Sender."));
         }
         if (!manager.hasPermission(device)) {
-            throw new IOException("Falta el permiso USB de Android. Vuelve a conectar y acepta el aviso.");
+            throw new IOException(msg(context, R.string.usb_err_missing_permission,
+                    "Missing Android USB permission. Reconnect and accept the prompt."));
         }
         Log.i(TAG, "USB open: " + displayName(device) + " vid="
                 + Integer.toHexString(device.getVendorId()) + " pid="
@@ -124,7 +160,8 @@ public final class UsbAdb {
                 + device.getInterfaceCount());
         UsbDeviceConnection connection = manager.openDevice(device);
         if (connection == null) {
-            throw new IOException("No se pudo abrir el dispositivo USB (permiso denegado).");
+            throw new IOException(msg(context, R.string.usb_err_open_failed,
+                    "Could not open USB device (permission denied)."));
         }
 
         boolean claimed = false;
@@ -136,8 +173,8 @@ public final class UsbAdb {
         }
         if (!claimed) {
             connection.close();
-            throw new IOException("No se pudo reclamar la interfaz ADB (claimInterface=false). "
-                    + "Otro servicio podría estar usando el dispositivo.");
+            throw new IOException(msg(context, R.string.usb_err_claim_failed,
+                    "Could not claim ADB interface. Another service may be using the device."));
         }
 
         UsbEndpoint endpointIn = null;
@@ -158,7 +195,8 @@ public final class UsbAdb {
         if (endpointIn == null || endpointOut == null) {
             connection.releaseInterface(intf);
             connection.close();
-            throw new IOException("La interfaz ADB no tiene endpoints bulk IN/OUT.");
+            throw new IOException(msg(context, R.string.usb_err_no_bulk_endpoints,
+                    "ADB interface does not expose bulk IN/OUT endpoints."));
         }
         Log.i(TAG, "ADB endpoints: IN=0x" + Integer.toHexString(endpointIn.getAddress())
                 + " OUT=0x" + Integer.toHexString(endpointOut.getAddress())

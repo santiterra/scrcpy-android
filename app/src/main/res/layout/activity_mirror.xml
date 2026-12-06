@@ -60,7 +60,7 @@
             android:textColor="@android:color/white" />
     </LinearLayout>
 
-    <!-- Con la barra abierta captura los toques fuera de ella y cierra el menú. -->
+    <!-- When the toolbar is open, captures outside taps and closes the menu. -->
     <View
         android:id="@+id/toolbar_scrim"
         android:layout_width="match_parent"
@@ -181,7 +181,73 @@
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minWidth="48dp"
-                android:text="@string/mirror_text"
+                android:text="@string/mirror_keyboard"
+                android:textColor="@android:color/white" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/button_screen_power"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="48dp"
+                android:text="@string/mirror_screen_off"
+                android:textColor="@android:color/white" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/button_mute"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="48dp"
+                android:text="@string/mirror_mute"
+                android:textColor="@android:color/white" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/button_paste"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="48dp"
+                android:text="@string/mirror_paste"
+                android:textColor="@android:color/white" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/button_stats"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="48dp"
+                android:text="@string/mirror_stats"
+                android:textColor="@android:color/white" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/button_scale_mode"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="48dp"
+                android:text="@string/mirror_scale_fit"
+                android:textColor="@android:color/white" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/button_zoom"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="48dp"
+                android:text="@string/mirror_zoom"
                 android:textColor="@android:color/white" />
 
             <com.google.android.material.button.MaterialButton
@@ -208,8 +274,8 @@
         </LinearLayout>
     </HorizontalScrollView>
 
-    <!-- Declarado después del toolbar: en un FrameLayout se dibuja encima,
-         así que sigue visible y pulsable con el menú desplegado. -->
+    <!-- Declared after the toolbar so it draws on top in the FrameLayout
+         and stays visible and clickable while the menu is expanded. -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/button_menu"
         android:layout_width="52dp"
@@ -227,4 +293,73 @@
         android:textSize="24sp"
         app:backgroundTint="@color/mirror_menu_bg"
         app:cornerRadius="26dp" />
+
+    <TextView
+        android:id="@+id/stats_hud"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="24dp"
+        android:layout_marginEnd="12dp"
+        android:background="@drawable/bg_overlay"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="4dp"
+        android:textColor="@android:color/white"
+        android:textSize="11sp"
+        android:typeface="monospace"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/ime_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@color/mirror_toolbar_bg"
+        android:elevation="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/ime_input"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_overlay"
+            android:hint="@string/mirror_keyboard_hint"
+            android:importantForAutofill="no"
+            android:inputType="text|textNoSuggestions"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
+            android:textColor="@android:color/white"
+            android:textColorHint="@color/mirror_text_secondary"
+            android:textSize="14sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_close_ime"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:minWidth="48dp"
+            android:text="@string/close"
+            android:textColor="@android:color/white" />
+    </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/button_exit_zoom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="20dp"
+        android:elevation="4dp"
+        android:minHeight="48dp"
+        android:textColor="@android:color/white"
+        android:visibility="gone"
+        app:backgroundTint="@color/mirror_menu_bg" />
 </FrameLayout>

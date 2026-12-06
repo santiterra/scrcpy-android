@@ -70,7 +70,24 @@ public class ScrcpyOptionsTest {
         assertTrue(options.buildCommand(1).endsWith(" stay_awake=true"));
 
         options.stayAwake = false;
-        assertTrue(options.buildCommand(1).endsWith(" stay_awake=false"));
+        assertTrue(options.buildCommand(1).contains(" stay_awake=false"));
+    }
+
+    @Test
+    public void powerOffOnCloseAndClipboardAutosyncOptions() {
+        ScrcpyOptions options = new ScrcpyOptions(0, 8_000_000);
+        assertFalse(options.powerOffOnClose);
+        assertFalse(options.clipboardAutosync);
+
+        String cmdDefault = options.buildCommand(1);
+        assertTrue(cmdDefault.contains(" clipboard_autosync=false"));
+        assertFalse(cmdDefault.contains("power_off_on_close"));
+
+        options.powerOffOnClose = true;
+        options.clipboardAutosync = true;
+        String cmdCustom = options.buildCommand(1);
+        assertTrue(cmdCustom.contains(" clipboard_autosync=true"));
+        assertTrue(cmdCustom.endsWith(" power_off_on_close=true"));
     }
 
     @Test

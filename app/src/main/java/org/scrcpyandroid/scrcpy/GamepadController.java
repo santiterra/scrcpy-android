@@ -939,6 +939,9 @@ public final class GamepadController {
         if (device == null) {
             return slot != null && slot.ranges.containsKey(axis);
         }
+        // Also query with the device's actual sources: many controllers
+        // combine SOURCE_JOYSTICK with SOURCE_BUTTON/SOURCE_DPAD, and
+        // getMotionRange(axis, SOURCE_JOYSTICK) returns null in that case.
         if (device.getMotionRange(axis, device.getSources()) != null) {
             return true;
         }

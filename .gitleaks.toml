@@ -1,0 +1,10 @@
+title = "scrcpy-android gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist vendored binaries with non-secret embedded strings"
+paths = [
+  '''^app/src/main/assets/scrcpy-server\.jar$''',
+]

@@ -12,6 +12,8 @@ public final class ScrcpyOptions {
     public int maxFps = 60;
     public boolean stayAwake = true;
     public boolean audio = true;
+    public boolean powerOffOnClose = false;
+    public boolean clipboardAutosync = false;
 
     public ScrcpyOptions(int maxSize, int bitRate) {
         this.maxSize = maxSize;
@@ -38,7 +40,7 @@ public final class ScrcpyOptions {
                 .append(" send_frame_meta=true")
                 .append(" cleanup=false")
                 .append(" power_on=true")
-                .append(" clipboard_autosync=false")
+                .append(" clipboard_autosync=").append(clipboardAutosync)
                 .append(" video_codec=h264")
                 .append(" video_codec_options=i-frame-interval=1")
                 .append(" max_fps=").append(maxFps)
@@ -47,6 +49,9 @@ public final class ScrcpyOptions {
             cmd.append(" max_size=").append(maxSize);
         }
         cmd.append(" stay_awake=").append(stayAwake);
+        if (powerOffOnClose) {
+            cmd.append(" power_off_on_close=true");
+        }
         return cmd.toString();
     }
 }

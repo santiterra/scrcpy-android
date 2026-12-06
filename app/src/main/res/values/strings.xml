@@ -97,7 +97,6 @@
     <string name="mirror_vol_down">Vol −</string>
     <string name="mirror_notifications">Notif.</string>
     <string name="mirror_menu">Menu</string>
-    <string name="mirror_text">Text</string>
     <string name="gamepad_status_none">Gamepad: —</string>
     <string name="gamepad_status_on">Gamepad: %1$s</string>
     <string name="gamepad_status_multi">Gamepads: %1$d active</string>
@@ -118,8 +117,6 @@
     <string name="gamepad_attached">Gamepad forwarded to Sender: %1$s</string>
     <string name="gamepad_default_name">Gamepad</string>
     <string name="gamepad_row_label" translatable="false">%1$s\n%2$04x:%3$04x</string>
-    <string name="send_text_title">Send text to Sender</string>
-    <string name="send">Send</string>
 
     <string name="usb_permission_denied">USB permission denied. Try again and accept the Android prompt.</string>
     <string name="no_device">No ADB device connected.</string>
@@ -283,4 +280,33 @@
     <string name="wifi_err_tcp5555_reconnect">Failed to reconnect on TCP port 5555.</string>
     <string name="wifi_status_waiting_port">Paired with %1$s — waiting for Wireless debugging port…</string>
     <string name="switch_wifi_interrupted">Switch to Wi-Fi was interrupted.</string>
+    <string name="usb_err_no_adb_interface">Device does not expose an ADB interface. Enable USB debugging on the Sender.</string>
+    <string name="usb_err_missing_permission">Missing Android USB permission. Reconnect and accept the prompt.</string>
+    <string name="usb_err_open_failed">Could not open USB device (permission denied).</string>
+    <string name="usb_err_claim_failed">Could not claim ADB interface. Another service may be using the device.</string>
+    <string name="usb_err_no_bulk_endpoints">ADB interface does not expose bulk IN/OUT endpoints.</string>
+    <string name="usb_diag_interface">  interface %1$d: class=%2$s sub=%3$s proto=%4$s</string>
+    <string name="usb_diag_endpoint">    endpoint 0x%1$s %2$s type=%3$d max=%4$d</string>
+    <string name="stage_checking_server">Checking server on Sender…</string>
+    <string name="wifi_retrying_discover">Checking updated Wireless debugging port…</string>
+    <string name="turn_screen_off">Turn Sender screen off on connect</string>
+    <string name="turn_screen_off_desc">Turns off the Sender physical screen as soon as mirroring starts.</string>
+    <string name="power_off_on_close">Turn off Sender on disconnect</string>
+    <string name="power_off_on_close_desc">Turns off the Sender screen when closing the mirror session.</string>
+    <string name="clipboard_sync">Sync clipboard</string>
+    <string name="clipboard_sync_desc">Automatically sync clipboard text between Host and Sender.</string>
+    <string name="mirror_screen_off">Screen off</string>
+    <string name="mirror_screen_on">Screen on</string>
+    <string name="mirror_mute">Mute</string>
+    <string name="mirror_unmute">Unmute</string>
+    <string name="mirror_stats">Stats</string>
+    <string name="mirror_stats_format">%1$d fps · %2$.1f Mbps · %3$d drop</string>
+    <string name="mirror_paste">Paste</string>
+    <string name="mirror_keyboard">Keyboard</string>
+    <string name="mirror_keyboard_hint">Type to send to Sender…</string>
+    <string name="mirror_scale_fit">Fit</string>
+    <string name="mirror_scale_fill">Fill</string>
+    <string name="mirror_scale_stretch">Stretch</string>
+    <string name="mirror_zoom">Zoom</string>
+    <string name="mirror_zoom_exit">Exit zoom (%1$.1fx)</string>
 </resources>

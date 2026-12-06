@@ -55,8 +55,11 @@ public final class ScrcpySession {
 
         void onError(String message);
 
-        default void onUhidOutput(int id, byte[] data) {
-        }
+        default void onRemoteClipboard(String text) {}
+
+        default void onClipboardAck(long sequence) {}
+
+        default void onUhidOutput(int id, byte[] data) {}
     }
 
     private static final String TAG = "ScrcpyUSB";
@@ -84,6 +87,34 @@ public final class ScrcpySession {
     private ConnectionTarget target;
     private ScrcpyOptions options;
     private Listener listener;
+    private final java.util.concurrent.atomic.AtomicLong videoBytesReceived = new java.util.concurrent.atomic.AtomicLong();
+
+    public static final class StatsSnapshot {
+        public final long videoBytes;
+        public final long framesRendered;
+        public final long framesDropped;
+
+        public StatsSnapshot(long videoBytes, long framesRendered, long framesDropped) {
+            this.videoBytes = videoBytes;
+            this.framesRendered = framesRendered;
+            this.framesDropped = framesDropped;
+        }
+    }
+
+    public StatsSnapshot getStatsSnapshot() {
+        long bytes = videoBytesReceived.get();
+        VideoDecoder d = this.decoder;
+        long rendered = d != null ? d.getFramesRendered() : 0;
+        long dropped = d != null ? d.getFramesDropped() : 0;
+        return new StatsSnapshot(bytes, rendered, dropped);
+    }
+
+    public void setAudioMuted(boolean muted) {
+        AudioPlayer p = this.audioPlayer;
+        if (p != null) {
+            p.setMuted(muted);
+        }
+    }
 
     public void start(Context context, ConnectionTarget target, ScrcpyOptions options,
                       Surface surface, Listener listener) {
@@ -157,7 +188,7 @@ public final class ScrcpySession {
                 if (usbManager == null) {
                     throw new IOException(str(R.string.usb_unavailable));
                 }
-                openedChannel = UsbAdb.openChannel(usbManager, target.usbDevice);
+                openedChannel = UsbAdb.openChannel(context, usbManager, target.usbDevice);
                 log("USB opened; ADB interface claimed");
             } else {
                 stage(str(R.string.stage_connecting_tcp, target.host, target.port));
@@ -242,14 +273,49 @@ public final class ScrcpySession {
                 });
             }
 
-            stage(str(R.string.stage_pushing_server));
+            stage(str(R.string.stage_checking_server));
             byte[] server = readAsset("scrcpy-server.jar");
-            SyncClient.push(openedAdb, ScrcpyOptions.SERVER_PATH, server, 33188);
-            android.util.Log.i(TAG, "Server pushed");
+            boolean serverPresent = false;
+            try {
+                long remoteSize = SyncClient.statSize(openedAdb, ScrcpyOptions.SERVER_PATH);
+                if (remoteSize == server.length) {
+                    AdbStream verStream = openedAdb.open("shell:cat /data/local/tmp/scrcpy-server.ver");
+                    try {
+                        ByteArrayOutputStream verOut = new ByteArrayOutputStream();
+                        byte[] chunk;
+                        while (verOut.size() < 256 && (chunk = verStream.read()) != null) {
+                            verOut.write(chunk);
+                        }
+                        String expectedVer = ScrcpyOptions.SERVER_VERSION + ":" + server.length;
+                        String actualVer = new String(verOut.toByteArray(), StandardCharsets.UTF_8).trim();
+                        if (expectedVer.equals(actualVer)) {
+                            serverPresent = true;
+                        }
+                    } finally {
+                        closeQuietly(verStream);
+                    }
+                }
+            } catch (Exception e) {
+                // Ignore stat/ver check errors and proceed with push
+            }
+
+            if (serverPresent) {
+                log("scrcpy-server already present on Sender, skipping push");
+            } else {
+                stage(str(R.string.stage_pushing_server));
+                SyncClient.push(openedAdb, ScrcpyOptions.SERVER_PATH, server, 33188);
+                try {
+                    String marker = ScrcpyOptions.SERVER_VERSION + ":" + server.length;
+                    SyncClient.push(openedAdb, "/data/local/tmp/scrcpy-server.ver", marker.getBytes(StandardCharsets.UTF_8), 33188);
+                } catch (IOException e) {
+                    // Ignore marker write failure
+                }
+            }
+            android.util.Log.i(TAG, "Server pushed or verified");
             if (stopped) {
                 return;
             }
-            log("scrcpy-server " + ScrcpyOptions.SERVER_VERSION + " pushed (" + server.length + " bytes)");
+            log("scrcpy-server " + ScrcpyOptions.SERVER_VERSION + " ready (" + server.length + " bytes)");
 
             stage(str(R.string.stage_starting_server));
             String command = options.buildCommand(scid);
@@ -354,7 +420,7 @@ public final class ScrcpySession {
                 createdControls.start();
                 startControlDrain(openedControl);
                 if (openedAudio != null) {
-                    AudioPlayer createdAudio = new AudioPlayer(openedAudio);
+                    AudioPlayer createdAudio = new AudioPlayer(openedAudio, context);
                     audioPlayer = createdAudio;
                     createdAudio.start();
                 }
@@ -436,6 +502,7 @@ public final class ScrcpySession {
 
             frames++;
             bytes += size;
+            videoBytesReceived.addAndGet(size);
             if (config) {
                 android.util.Log.i(TAG, "Video config packet after " + frames + " frames, "
                         + bytes + " bytes");
@@ -511,19 +578,35 @@ public final class ScrcpySession {
                 StreamReader reader = new StreamReader(stream);
                 while (!stopped) {
                     byte[] typeByte = reader.readFully(1);
+                    if (typeByte == null || typeByte.length == 0) {
+                        break;
+                    }
                     int type = typeByte[0] & 0xFF;
-                    if (type == 0) { // TYPE_CLIPBOARD
+                    if (type == 0) {
+                        // TYPE_CLIPBOARD
                         byte[] lenBytes = reader.readFully(4);
-                        int len = ((lenBytes[0] & 0xFF) << 24) | ((lenBytes[1] & 0xFF) << 16) | ((lenBytes[2] & 0xFF) << 8) | (lenBytes[3] & 0xFF);
+                        int len = readIntBigEndian(lenBytes, 0);
                         if (len < 0 || len > 256 * 1024) {
                             break;
                         }
-                        if (len > 0) {
-                            reader.readFully(len);
-                        }
-                    } else if (type == 1) { // TYPE_ACK_CLIPBOARD
-                        reader.readFully(8);
-                    } else if (type == 2) { // TYPE_UHID_OUTPUT
+                        byte[] data = reader.readFully(len);
+                        String text = new String(data, StandardCharsets.UTF_8);
+                        post(() -> {
+                            if (!stopped && listener != null) {
+                                listener.onRemoteClipboard(text);
+                            }
+                        });
+                    } else if (type == 1) {
+                        // TYPE_ACK_CLIPBOARD
+                        byte[] seqBytes = reader.readFully(8);
+                        long seq = readLongBigEndian(seqBytes, 0);
+                        post(() -> {
+                            if (!stopped && listener != null) {
+                                listener.onClipboardAck(seq);
+                            }
+                        });
+                    } else if (type == 2) {
+                        // TYPE_UHID_OUTPUT
                         byte[] idBytes = reader.readFully(2);
                         int id = ((idBytes[0] & 0xFF) << 8) | (idBytes[1] & 0xFF);
                         byte[] sizeBytes = reader.readFully(2);
@@ -535,7 +618,11 @@ public final class ScrcpySession {
                             byte[] data = reader.readFully(size);
                             Listener l = listener;
                             if (!stopped && l != null) {
-                                l.onUhidOutput(id, data);
+                                post(() -> {
+                                    if (!stopped && listener != null) {
+                                        listener.onUhidOutput(id, data);
+                                    }
+                                });
                             }
                         }
                     } else {
