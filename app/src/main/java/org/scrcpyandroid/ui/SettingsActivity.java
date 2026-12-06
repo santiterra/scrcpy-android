@@ -44,12 +44,16 @@ public class SettingsActivity extends AppCompatActivity {
     private Spinner bitrateSpinner;
     private Spinner themeSpinner;
     private Spinner languageSpinner;
+    private Spinner gamepadModeSpinner;
+    private com.google.android.material.slider.Slider deadzoneSlider;
+    private TextView deadzoneLabel;
     private MaterialSwitch stayAwakeSwitch;
     private MaterialSwitch audioSwitch;
     private MaterialSwitch turnScreenOffSwitch;
     private MaterialSwitch powerOffOnCloseSwitch;
     private MaterialSwitch clipboardSyncSwitch;
     private MaterialSwitch quickReconnectSwitch;
+    private MaterialSwitch gamepadRumbleSwitch;
     private LinearLayout gamepadList;
     private InputManager inputManager;
     private CalibrationDialog calibrationDialog;
@@ -140,18 +144,40 @@ public class SettingsActivity extends AppCompatActivity {
         bitrateSpinner = findViewById(R.id.spinner_bitrate);
         themeSpinner = findViewById(R.id.spinner_theme);
         languageSpinner = findViewById(R.id.spinner_language);
+        gamepadModeSpinner = findViewById(R.id.spinner_gamepad_mode);
+        deadzoneSlider = findViewById(R.id.slider_deadzone);
+        deadzoneLabel = findViewById(R.id.text_deadzone_label);
         stayAwakeSwitch = findViewById(R.id.switch_awake);
         audioSwitch = findViewById(R.id.switch_audio);
         turnScreenOffSwitch = findViewById(R.id.switch_turn_screen_off);
         powerOffOnCloseSwitch = findViewById(R.id.switch_power_off_on_close);
         clipboardSyncSwitch = findViewById(R.id.switch_clipboard_sync);
         quickReconnectSwitch = findViewById(R.id.switch_wifi_quick_reconnect);
+        gamepadRumbleSwitch = findViewById(R.id.switch_gamepad_rumble);
         gamepadList = findViewById(R.id.gamepad_list);
 
         setupSpinner(resolutionSpinner, R.array.resolution_labels, MainActivity.PREF_RESOLUTION, 3);
         setupSpinner(bitrateSpinner, R.array.bitrate_labels, MainActivity.PREF_BITRATE, 0);
+        setupSpinner(gamepadModeSpinner, R.array.gamepad_mode_labels, MainActivity.PREF_GAMEPAD_MODE, 0);
         setupThemeSpinner(prefs);
         setupLanguageSpinner();
+
+        int deadzoneVal = Math.max(0, Math.min(25, prefs.getInt(MainActivity.PREF_GAMEPAD_DEADZONE, 4)));
+        if (deadzoneSlider != null) {
+            deadzoneSlider.setValue(deadzoneVal);
+            deadzoneLabel.setText(getString(R.string.gamepad_deadzone_value, deadzoneVal));
+            deadzoneSlider.addOnChangeListener((slider, value, fromUser) -> {
+                int iv = Math.round(value);
+                deadzoneLabel.setText(getString(R.string.gamepad_deadzone_value, iv));
+                prefs.edit().putInt(MainActivity.PREF_GAMEPAD_DEADZONE, iv).apply();
+            });
+        }
+
+        if (gamepadRumbleSwitch != null) {
+            gamepadRumbleSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_GAMEPAD_RUMBLE, true));
+            gamepadRumbleSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                    prefs.edit().putBoolean(MainActivity.PREF_GAMEPAD_RUMBLE, isChecked).apply());
+        }
 
         stayAwakeSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_STAY_AWAKE, true));
         stayAwakeSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->

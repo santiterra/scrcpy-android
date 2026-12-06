@@ -611,17 +611,19 @@ public final class ScrcpySession {
                         int id = ((idBytes[0] & 0xFF) << 8) | (idBytes[1] & 0xFF);
                         byte[] sizeBytes = reader.readFully(2);
                         int size = ((sizeBytes[0] & 0xFF) << 8) | (sizeBytes[1] & 0xFF);
-                        if (size > 4096) {
+                        if (size < 0 || size > 4096) {
                             break;
                         }
-                        byte[] data = reader.readFully(size);
-                        Listener l = listener;
-                        if (!stopped && l != null) {
-                            post(() -> {
-                                if (!stopped && listener != null) {
-                                    listener.onUhidOutput(id, data);
-                                }
-                            });
+                        if (size > 0) {
+                            byte[] data = reader.readFully(size);
+                            Listener l = listener;
+                            if (!stopped && l != null) {
+                                post(() -> {
+                                    if (!stopped && listener != null) {
+                                        listener.onUhidOutput(id, data);
+                                    }
+                                });
+                            }
                         }
                     } else {
                         break;

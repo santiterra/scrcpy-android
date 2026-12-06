@@ -77,6 +77,9 @@ public class MainActivity extends AppCompatActivity {
     static final String PREF_BITRATE = "bitrate";
     static final String PREF_STAY_AWAKE = "stay_awake";
     static final String PREF_AUDIO = "audio";
+    public static final String PREF_GAMEPAD_MODE = "gamepad_mode";
+    public static final String PREF_GAMEPAD_DEADZONE = "gamepad_deadzone";
+    public static final String PREF_GAMEPAD_RUMBLE = "gamepad_rumble";
     public static final String PREF_TURN_SCREEN_OFF = "turn_screen_off";
     public static final String PREF_POWER_OFF_ON_CLOSE = "power_off_on_close";
     public static final String PREF_CLIPBOARD_SYNC = "clipboard_sync";
@@ -1930,7 +1933,11 @@ public class MainActivity extends AppCompatActivity {
         intent.putExtra(MirrorActivity.EXTRA_TURN_SCREEN_OFF, turnScreenOff);
         intent.putExtra(MirrorActivity.EXTRA_POWER_OFF_ON_CLOSE, powerOffOnClose);
         intent.putExtra(MirrorActivity.EXTRA_CLIPBOARD_SYNC, clipboardSync);
-        intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_MODE, "auto");
+        String[] modeValues = getResources().getStringArray(R.array.gamepad_mode_values);
+        int modeIndex = Math.max(0, Math.min(modeValues.length - 1, prefs.getInt(PREF_GAMEPAD_MODE, 0)));
+        intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_MODE, modeValues[modeIndex]);
+        intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_DEADZONE, prefs.getInt(PREF_GAMEPAD_DEADZONE, 4));
+        intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_RUMBLE, prefs.getBoolean(PREF_GAMEPAD_RUMBLE, true));
         startActivity(intent);
     }
 

@@ -99,6 +99,21 @@
     <string name="mirror_menu">Menu</string>
     <string name="gamepad_status_none">Gamepad: —</string>
     <string name="gamepad_status_on">Gamepad: %1$s</string>
+    <string name="gamepad_status_multi">Gamepads: %1$d active</string>
+    <string name="gamepad_mode">Controller layout</string>
+    <string name="gamepad_deadzone_value">Stick deadzone: %1$d%%</string>
+    <string name="gamepad_rumble">Controller vibration</string>
+    <string name="gamepad_rumble_desc">Force feedback rumble forwarding</string>
+    <string-array name="gamepad_mode_labels">
+        <item>Auto</item>
+        <item>Xbox</item>
+        <item>PlayStation</item>
+    </string-array>
+    <string-array name="gamepad_mode_values" translatable="false">
+        <item>auto</item>
+        <item>xbox</item>
+        <item>playstation</item>
+    </string-array>
     <string name="gamepad_attached">Gamepad forwarded to Sender: %1$s</string>
     <string name="gamepad_default_name">Gamepad</string>
     <string name="gamepad_row_label" translatable="false">%1$s\n%2$04x:%3$04x</string>

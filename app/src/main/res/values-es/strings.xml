@@ -81,6 +81,16 @@
     <string name="mirror_menu">Menú</string>
     <string name="gamepad_status_none">Mando: —</string>
     <string name="gamepad_status_on">Mando: %1$s</string>
+    <string name="gamepad_status_multi">Mandos: %1$d activos</string>
+    <string name="gamepad_mode">Disposición del mando</string>
+    <string name="gamepad_deadzone_value">Zona muerta de sticks: %1$d%%</string>
+    <string name="gamepad_rumble">Vibración del mando</string>
+    <string name="gamepad_rumble_desc">Reenvío de vibración de fuerza</string>
+    <string-array name="gamepad_mode_labels">
+        <item>Auto</item>
+        <item>Xbox</item>
+        <item>PlayStation</item>
+    </string-array>
     <string name="gamepad_attached">Mando reenviado al Emisor: %1$s</string>
     <string name="gamepad_default_name">Mando</string>
 
