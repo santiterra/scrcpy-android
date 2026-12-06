@@ -299,4 +299,28 @@
         <item>90 FPS</item>
         <item>120 FPS</item>
     </string-array>
+    <string name="notif_mirror_channel">Sesión de espejo</string>
+    <string name="notif_mirror_channel_desc">Servicio en primer plano para sesión de espejo activa</string>
+    <string name="notif_mirror_title">Espejo activo</string>
+    <string name="notif_mirror_text">Conectado a %1$s</string>
+    <string name="notif_action_disconnect">Desconectar</string>
+    <string name="notif_action_screen_off">Apagar pantalla</string>
+    <string name="notif_action_screen_on">Encender pantalla</string>
+    <string name="mirror_pip">PiP</string>
+    <string name="wifi_pair_mode_qr">Código QR</string>
+    <string name="wifi_pair_mode_code">Código de 6 dígitos</string>
+    <string name="wifi_pair_qr_steps">1. En el Emisor, abre Depuración inalámbrica → Vincular dispositivo con código QR.\n2. Escanea o coloca este código QR frente a la cámara del Emisor.</string>
+    <string name="wifi_pair_qr_waiting">Esperando que el Emisor escanee el código QR…</string>
+    <string name="wifi_pair_qr_cd">Código QR para vinculación ADB Wi-Fi</string>
+    <string name="wifi_pair_qr_pairing">Vinculando con el Emisor escaneado…</string>
+    <string name="sender_pin">Fijar emisor</string>
+    <string name="sender_unpin">Desfijar emisor</string>
+    <string name="sender_edit">Editar perfil del emisor</string>
+    <string name="sender_edit_title">Perfil y ajustes del Emisor</string>
+    <string name="sender_profile_global">Predeterminado global</string>
+    <string name="sender_deleted_snackbar">Eliminado: %1$s</string>
+    <string name="undo">Deshacer</string>
+    <string name="save">Guardar</string>
+    <string name="usb_picker_title">Seleccionar Emisor USB</string>
+    <string name="usb_picker_count">%1$s (%2$d Emisores USB)</string>
 </resources>

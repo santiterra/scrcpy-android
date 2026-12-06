@@ -29,7 +29,8 @@ public final class VideoDecoder {
         void onDecoderError(String message);
     }
 
-    private final Surface surface;
+    private volatile Surface surface;
+    private volatile Surface pendingSurface;
     private final String videoCodec;
     private final Listener listener;
     private final BlockingQueue<Frame> queue = new ArrayBlockingQueue<>(2);
@@ -57,6 +58,21 @@ public final class VideoDecoder {
         this.listener = listener;
         this.thread = new Thread(this::decodeLoop, "scrcpy-decoder");
         this.thread.setDaemon(true);
+    }
+
+    /**
+     * Requests switching the output Surface on the decoder thread so {@link MediaCodec}
+     * is never touched concurrently across threads.
+     */
+    public void setOutputSurface(Surface newSurface) {
+        if (newSurface == null) {
+            return;
+        }
+        this.surface = newSurface;
+        this.pendingSurface = newSurface;
+        Frame marker = new Frame();
+        marker.surfaceUpdate = true;
+        queue.offer(marker);
     }
 
     public static final String MIME_VIDEO_AV1 = "video/av01";
@@ -147,8 +163,11 @@ public final class VideoDecoder {
                 if (!running) {
                     break;
                 }
+                applyPendingSurface();
                 if (frame != null) {
-                    if (frame.session) {
+                    if (frame.surfaceUpdate) {
+                        continue;
+                    } else if (frame.session) {
                         sessionWidth = frame.width;
                         sessionHeight = frame.height;
                         listener.onVideoSize(sessionWidth, sessionHeight);
@@ -172,6 +191,19 @@ public final class VideoDecoder {
         } finally {
             releaseCodec();
             released.countDown();
+        }
+    }
+
+    private void applyPendingSurface() {
+        Surface next = pendingSurface;
+        if (next != null) {
+            pendingSurface = null;
+            if (codec != null && next.isValid()) {
+                try {
+                    codec.setOutputSurface(next);
+                } catch (IllegalStateException | IllegalArgumentException ignored) {
+                }
+            }
         }
     }
 
@@ -297,12 +329,13 @@ public final class VideoDecoder {
             }
         }
         if (pendingIndex >= 0) {
-            if (running) {
+            Surface s = surface;
+            if (running && s != null && s.isValid()) {
                 // Render on the next VSYNC; never wait for the remote timestamp.
                 codec.releaseOutputBuffer(pendingIndex, System.nanoTime());
                 framesRendered.incrementAndGet();
             } else {
-                // Shutting down: the Surface may already be gone, never render.
+                // Shutting down or Surface released during PiP transition: never render.
                 codec.releaseOutputBuffer(pendingIndex, false);
                 framesDropped.incrementAndGet();
             }
@@ -410,6 +443,7 @@ public final class VideoDecoder {
         boolean config;
         boolean keyFrame;
         boolean session;
+        boolean surfaceUpdate;
         int width;
         int height;
     }

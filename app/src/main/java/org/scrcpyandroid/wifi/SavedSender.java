@@ -23,6 +23,13 @@ public final class SavedSender {
     public final int lastTlsPort;
     public final Mode mode;
     public final long lastConnectedMs;
+    public final boolean pinned;
+    public final int resolutionIndex;
+    public final int bitrateIndex;
+    @Nullable
+    public final Boolean audioEnabled;
+    @Nullable
+    public final String gamepadMode;
 
     public SavedSender(
             @NonNull String id,
@@ -33,6 +40,23 @@ public final class SavedSender {
             int lastTlsPort,
             @NonNull Mode mode,
             long lastConnectedMs) {
+        this(id, displayName, mdnsServiceName, lastIp, lastTcpPort, lastTlsPort, mode, lastConnectedMs, false, -1, -1, null, null);
+    }
+
+    public SavedSender(
+            @NonNull String id,
+            @NonNull String displayName,
+            @Nullable String mdnsServiceName,
+            @Nullable String lastIp,
+            int lastTcpPort,
+            int lastTlsPort,
+            @NonNull Mode mode,
+            long lastConnectedMs,
+            boolean pinned,
+            int resolutionIndex,
+            int bitrateIndex,
+            @Nullable Boolean audioEnabled,
+            @Nullable String gamepadMode) {
         this.id = Objects.requireNonNull(id, "id");
         this.displayName = Objects.requireNonNull(displayName, "displayName");
         this.mdnsServiceName = mdnsServiceName;
@@ -41,9 +65,13 @@ public final class SavedSender {
         this.lastTlsPort = lastTlsPort;
         this.mode = Objects.requireNonNull(mode, "mode");
         this.lastConnectedMs = lastConnectedMs;
+        this.pinned = pinned;
+        this.resolutionIndex = resolutionIndex;
+        this.bitrateIndex = bitrateIndex;
+        this.audioEnabled = audioEnabled;
+        this.gamepadMode = gamepadMode;
     }
 
-    /** Returns a copy with updated connection metadata, preserving non-overridden fields. */
     @NonNull
     public SavedSender withUpdatedConnection(
             @Nullable String displayName,
@@ -68,10 +96,14 @@ public final class SavedSender {
                 resolvedTcp,
                 resolvedTls,
                 mode,
-                lastConnectedMs);
+                lastConnectedMs,
+                this.pinned,
+                this.resolutionIndex,
+                this.bitrateIndex,
+                this.audioEnabled,
+                this.gamepadMode);
     }
 
-    /** Convenience overload updating IP, active port for {@code mode}, and timestamp. */
     @NonNull
     public SavedSender withUpdatedConnection(
             @NonNull String ip,
@@ -88,7 +120,57 @@ public final class SavedSender {
                 tcpPort,
                 tlsPort,
                 mode,
-                lastConnectedMs);
+                lastConnectedMs,
+                this.pinned,
+                this.resolutionIndex,
+                this.bitrateIndex,
+                this.audioEnabled,
+                this.gamepadMode);
+    }
+
+    @NonNull
+    public SavedSender withPinned(boolean pinned) {
+        return new SavedSender(
+                this.id,
+                this.displayName,
+                this.mdnsServiceName,
+                this.lastIp,
+                this.lastTcpPort,
+                this.lastTlsPort,
+                this.mode,
+                this.lastConnectedMs,
+                pinned,
+                this.resolutionIndex,
+                this.bitrateIndex,
+                this.audioEnabled,
+                this.gamepadMode);
+    }
+
+    @NonNull
+    public SavedSender withProfile(
+            @NonNull String displayName,
+            @Nullable String lastIp,
+            int lastTcpPort,
+            int lastTlsPort,
+            boolean pinned,
+            int resolutionIndex,
+            int bitrateIndex,
+            @Nullable Boolean audioEnabled,
+            @Nullable String gamepadMode) {
+        return new SavedSender(
+                this.id,
+                displayName,
+                this.mdnsServiceName,
+                lastIp != null ? lastIp : this.lastIp,
+                lastTcpPort > 0 ? lastTcpPort : this.lastTcpPort,
+                lastTlsPort > 0 ? lastTlsPort : this.lastTlsPort,
+                this.mode,
+                this.lastConnectedMs,
+                pinned,
+                resolutionIndex,
+                bitrateIndex,
+                audioEnabled,
+                gamepadMode);
     }
 
     @Override
@@ -99,27 +181,20 @@ public final class SavedSender {
         return lastTcpPort == that.lastTcpPort
                 && lastTlsPort == that.lastTlsPort
                 && lastConnectedMs == that.lastConnectedMs
+                && pinned == that.pinned
+                && resolutionIndex == that.resolutionIndex
+                && bitrateIndex == that.bitrateIndex
                 && id.equals(that.id)
                 && displayName.equals(that.displayName)
                 && Objects.equals(mdnsServiceName, that.mdnsServiceName)
                 && Objects.equals(lastIp, that.lastIp)
-                && mode == that.mode;
+                && mode == that.mode
+                && Objects.equals(audioEnabled, that.audioEnabled)
+                && Objects.equals(gamepadMode, that.gamepadMode);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, displayName, mdnsServiceName, lastIp, lastTcpPort, lastTlsPort,
-                mode, lastConnectedMs);
-    }
-
-    @Override
-    @NonNull
-    public String toString() {
-        return "SavedSender{"
-                + "id='" + id + '\''
-                + ", displayName='" + displayName + '\''
-                + ", lastIp='" + lastIp + '\''
-                + ", mode=" + mode
-                + '}';
+        return Objects.hash(id, displayName, mdnsServiceName, lastIp, lastTcpPort, lastTlsPort, mode, lastConnectedMs, pinned, resolutionIndex, bitrateIndex, audioEnabled, gamepadMode);
     }
 }

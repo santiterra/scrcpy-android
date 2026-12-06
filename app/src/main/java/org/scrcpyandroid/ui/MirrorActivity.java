@@ -54,6 +54,7 @@ import org.scrcpyandroid.adb.ConnectionTarget;
 import org.scrcpyandroid.adb.UsbAdb;
 import org.scrcpyandroid.scrcpy.ControlWriter;
 import org.scrcpyandroid.scrcpy.GamepadController;
+import org.scrcpyandroid.scrcpy.MirrorSessionService;
 import org.scrcpyandroid.scrcpy.ScrcpyOptions;
 import org.scrcpyandroid.scrcpy.ScrcpySession;
 import org.scrcpyandroid.wifi.DiscoveredService;
@@ -151,6 +152,37 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     private boolean connected;
     private boolean errorDialogShown;
     private boolean toolbarVisible;
+    private String connectedSenderName = "";
+    private final BroadcastReceiver pipActionReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            if (MirrorSessionService.ACTION_DISCONNECT.equals(action)
+                    || MirrorSessionService.ACTION_SESSION_DISCONNECTED.equals(action)) {
+                stopSession(true);
+                finish();
+            }
+        }
+    };
+    private MirrorSessionService sessionService;
+    private boolean serviceBound;
+    private boolean pipReceiverRegistered;
+    private final android.content.ServiceConnection serviceConnection = new android.content.ServiceConnection() {
+        @Override
+        public void onServiceConnected(android.content.ComponentName name, android.os.IBinder service) {
+            if (service instanceof MirrorSessionService.LocalBinder) {
+                sessionService = ((MirrorSessionService.LocalBinder) service).getService();
+                if (session != null) {
+                    sessionService.setSession(session, connectedSenderName);
+                }
+            }
+        }
+
+        @Override
+        public void onServiceDisconnected(android.content.ComponentName name) {
+            sessionService = null;
+        }
+    };
 
     private boolean turnScreenOff;
     private boolean powerOffOnClose;
@@ -478,6 +510,13 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             usbReceiversRegistered = true;
         }
 
+        IntentFilter pipFilter = new IntentFilter();
+        pipFilter.addAction(MirrorSessionService.ACTION_DISCONNECT);
+        pipFilter.addAction(MirrorSessionService.ACTION_SESSION_DISCONNECTED);
+        ContextCompat.registerReceiver(this, pipActionReceiver, pipFilter,
+                ContextCompat.RECEIVER_NOT_EXPORTED);
+        pipReceiverRegistered = true;
+
         surfaceView.getHolder().addCallback(this);
 
         scaleGestureDetector = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -543,6 +582,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         findViewById(R.id.button_vol_up).setOnClickListener(v -> tapKey(KEYCODE_VOLUME_UP_ANDROID));
         findViewById(R.id.button_power).setOnClickListener(v -> tapKey(KEYCODE_POWER_ANDROID));
         findViewById(R.id.button_notifications).setOnClickListener(v -> withControls(ControlWriter::sendExpandNotificationPanel));
+        findViewById(R.id.button_pip).setOnClickListener(v -> enterPipMode());
         findViewById(R.id.button_launch_app).setOnClickListener(v -> showAppLauncherDialog());
         findViewById(R.id.button_exit).setOnClickListener(v -> finish());
 
@@ -1110,9 +1150,101 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         return super.dispatchGenericMotionEvent(event);
     }
 
+    private android.app.PictureInPictureParams buildPipParams(boolean autoEnter) {
+        int[] r = PipHelper.clampAspectRatio(videoWidth, videoHeight);
+        android.app.PictureInPictureParams.Builder builder = new android.app.PictureInPictureParams.Builder();
+        try {
+            builder.setAspectRatio(new android.util.Rational(r[0], r[1]));
+        } catch (IllegalArgumentException ignored) {
+        }
+        if (surfaceView != null) {
+            android.graphics.Rect sourceRect = new android.graphics.Rect();
+            if (surfaceView.getGlobalVisibleRect(sourceRect) && !sourceRect.isEmpty()) {
+                builder.setSourceRectHint(sourceRect);
+            }
+        }
+        Intent discIntent = new Intent(MirrorSessionService.ACTION_DISCONNECT).setPackage(getPackageName());
+        PendingIntent discPi = PendingIntent.getBroadcast(
+                this, 10, discIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        android.app.RemoteAction discAction = new android.app.RemoteAction(
+                android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_close),
+                getString(R.string.notif_action_disconnect),
+                getString(R.string.notif_action_disconnect),
+                discPi);
+        builder.setActions(java.util.Collections.singletonList(discAction));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(autoEnter);
+        }
+        return builder.build();
+    }
+
+    private void updatePipParams(boolean autoEnter) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (!getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            return;
+        }
+        try {
+            setPictureInPictureParams(buildPipParams(autoEnter));
+        } catch (IllegalStateException | UnsupportedOperationException ignored) {
+        }
+    }
+
+    public void enterPipMode() {
+        if (!connected || isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (!getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            return;
+        }
+        try {
+            enterPictureInPictureMode(buildPipParams(true));
+        } catch (IllegalStateException | UnsupportedOperationException ignored) {
+        }
+    }
+
+    @Override
+    public void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && connected && !isFinishing()) {
+            enterPipMode();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (isInPictureInPictureMode()) {
+            stopSession(true);
+            finish();
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, android.content.res.Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        if (isInPictureInPictureMode) {
+            setToolbarVisible(false);
+            if (menuButton != null) {
+                menuButton.setVisibility(View.GONE);
+            }
+            toolbarScrim.setVisibility(View.GONE);
+            statusOverlay.setVisibility(View.GONE);
+        } else {
+            if (menuButton != null) {
+                menuButton.setVisibility(View.VISIBLE);
+            }
+        }
+    }
+
     @Override
     public void surfaceCreated(@NonNull SurfaceHolder holder) {
-        startSession(holder.getSurface());
+        if (session != null) {
+            session.updateSurface(holder.getSurface());
+        } else {
+            startSession(holder.getSurface());
+        }
     }
 
     @Override
@@ -1123,7 +1255,9 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         handler.removeCallbacks(recoveryPoll);
         handler.removeCallbacks(statsRunnable);
         recovering = false;
-        stopSession(true);
+        if (isFinishing() || !isInPictureInPictureMode()) {
+            stopSession(true);
+        }
     }
 
     private void startSession(Surface surface) {
@@ -1191,6 +1325,9 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                     videoWidth = width;
                     videoHeight = height;
                     surfaceView.setVideoSize(width, height);
+                    if (connected) {
+                        updatePipParams(true);
+                    }
                 });
             }
 
@@ -1199,6 +1336,9 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     connected = true;
+                    connectedSenderName = (deviceName != null && !deviceName.trim().isEmpty())
+                            ? deviceName : (target != null && target.displayName != null
+                            ? target.displayName : getString(R.string.app_name));
                     recovering = false;
                     recoveryAttempts = 0;
                     usbErrorShown = false;
@@ -1207,6 +1347,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                     if (session != null) {
                         gamepad.setControls(session.getControls());
                         gamepad.attachIfGamepadPresent(MirrorActivity.this);
+                        startAndBindSessionService(session, connectedSenderName);
                         session.setAudioMuted(audioMuted);
                         if (turnScreenOff) {
                             senderScreenOff = true;
@@ -1225,6 +1366,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
                             handler.post(statsRunnable);
                         }
                     }
+                    updatePipParams(true);
                     if (getIntent().getBooleanExtra(EXTRA_TEST_GAMEPAD, false) && isDebuggable()) {
                         gamepad.sendDebugState();
                     }
@@ -1363,6 +1505,35 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         stopSession(false);
     }
 
+    private void startAndBindSessionService(ScrcpySession active, String senderName) {
+        Intent serviceIntent = new Intent(this, MirrorSessionService.class);
+        try {
+            ContextCompat.startForegroundService(this, serviceIntent);
+        } catch (RuntimeException ignored) {
+        }
+        if (!serviceBound) {
+            serviceBound = bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE);
+        }
+        if (sessionService != null) {
+            sessionService.setSession(active, senderName);
+        }
+    }
+
+    private void stopAndUnbindSessionService() {
+        if (sessionService != null) {
+            sessionService.setSession(null, null);
+            sessionService = null;
+        }
+        if (serviceBound) {
+            try {
+                unbindService(serviceConnection);
+            } catch (IllegalArgumentException ignored) {
+            }
+            serviceBound = false;
+        }
+        stopService(new Intent(this, MirrorSessionService.class));
+    }
+
     private void stopSession(boolean stopVideoSynchronously) {
         if (gamepad != null) {
             gamepad.detach();
@@ -1376,7 +1547,9 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             }
             current.stop();
         }
+        stopAndUnbindSessionService();
         connected = false;
+        updatePipParams(false);
     }
 
     private void showError(String message) {
@@ -1486,6 +1659,13 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     @Override
     protected void onDestroy() {
         dismissActiveDialog();
+        if (pipReceiverRegistered) {
+            try {
+                unregisterReceiver(pipActionReceiver);
+            } catch (IllegalArgumentException ignored) {
+            }
+            pipReceiverRegistered = false;
+        }
         if (clipboardManager != null && clipListener != null) {
             try {
                 clipboardManager.removePrimaryClipChangedListener(clipListener);

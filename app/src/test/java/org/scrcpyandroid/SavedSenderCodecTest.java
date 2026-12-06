@@ -5,10 +5,14 @@ import org.scrcpyandroid.wifi.SavedSender;
 import org.scrcpyandroid.wifi.SavedSenderCodec;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class SavedSenderCodecTest {
 
@@ -49,7 +53,54 @@ public class SavedSenderCodecTest {
     }
 
     @Test
-    public void upsertReplacesAndSortsDescendingByLastConnectedMs() {
+    public void roundTripWithProfileFieldsAndPinning() {
+        SavedSender original = new SavedSender(
+                "id-1",
+                "Test Sender",
+                "service-1",
+                "192.168.1.50",
+                5555,
+                37123,
+                SavedSender.Mode.TLS,
+                123456789L,
+                true,
+                1,
+                2,
+                Boolean.FALSE,
+                "xbox"
+        );
+
+        String json = SavedSenderCodec.encodeList(Collections.singletonList(original));
+        List<SavedSender> decodedList = SavedSenderCodec.decodeList(json);
+        assertEquals(1, decodedList.size());
+        SavedSender decoded = decodedList.get(0);
+
+        assertEquals(original, decoded);
+        assertTrue(decoded.pinned);
+        assertEquals(1, decoded.resolutionIndex);
+        assertEquals(2, decoded.bitrateIndex);
+        assertEquals(Boolean.FALSE, decoded.audioEnabled);
+        assertEquals("xbox", decoded.gamepadMode);
+    }
+
+    @Test
+    public void legacyJsonCompatibilityDefaultsProfileFields() {
+        String legacyJson = "[{\"id\":\"legacy-id\",\"displayName\":\"Legacy Sender\",\"lastIp\":\"10.0.0.5\",\"lastTcpPort\":5555}]";
+        List<SavedSender> decodedList = SavedSenderCodec.decodeList(legacyJson);
+        assertEquals(1, decodedList.size());
+        SavedSender decoded = decodedList.get(0);
+
+        assertEquals("legacy-id", decoded.id);
+        assertEquals("Legacy Sender", decoded.displayName);
+        assertFalse(decoded.pinned);
+        assertEquals(-1, decoded.resolutionIndex);
+        assertEquals(-1, decoded.bitrateIndex);
+        assertNull(decoded.audioEnabled);
+        assertNull(decoded.gamepadMode);
+    }
+
+    @Test
+    public void upsertReplacesAndSortsPinnedFirstThenLastConnectedDesc() {
         SavedSender s1 = new SavedSender("id-1", "One", null, "1.1.1.1", 5555, 0, SavedSender.Mode.TCP_5555, 100L);
         SavedSender s2 = new SavedSender("id-2", "Two", null, "2.2.2.2", 5555, 0, SavedSender.Mode.TCP_5555, 300L);
 
@@ -59,7 +110,11 @@ public class SavedSenderCodecTest {
         // s2 has higher lastConnectedMs, should be first
         assertEquals("id-2", list.get(0).id);
 
-        // Update s1 with higher timestamp
+        // Pin s1 (even with older timestamp) -> pinned should come first
+        list = SavedSenderCodec.upsert(list, s1.withPinned(true));
+        assertEquals("id-1", list.get(0).id);
+
+        // Unpin s1 and update with higher timestamp
         SavedSender s1Updated = new SavedSender("id-1", "One Updated", null, "1.1.1.1", 5555, 0, SavedSender.Mode.TCP_5555, 500L);
         list = SavedSenderCodec.upsert(list, s1Updated);
 
