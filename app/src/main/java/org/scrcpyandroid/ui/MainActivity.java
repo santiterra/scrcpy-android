@@ -1934,7 +1934,7 @@ public class MainActivity extends AppCompatActivity {
         boolean any = false;
         for (UsbDevice device : usbManager.getDeviceList().values()) {
             any = true;
-            sb.append(UsbAdb.describe(device));
+            sb.append(UsbAdb.describe(this, device));
             sb.append(getString(R.string.diag_app_permission,
                     getString(usbManager.hasPermission(device) ? R.string.yes : R.string.no)));
             sb.append("\n\n");

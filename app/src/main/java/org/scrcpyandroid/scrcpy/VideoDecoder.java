@@ -131,7 +131,7 @@ public final class VideoDecoder {
             height = sessionHeight;
         }
         if (width <= 0 || height <= 0) {
-            throw new IllegalStateException("Tamaño de vídeo desconocido");
+            throw new IllegalStateException("Unknown video size");
         }
 
         List<byte[]> nalUnits = splitAnnexB(config);
@@ -197,8 +197,8 @@ public final class VideoDecoder {
                 }
                 input.clear();
                 if (input.remaining() < frame.data.length) {
-                    throw new IllegalStateException("Frame demasiado grande para el decodificador ("
-                            + frame.data.length + " > " + input.remaining() + ")");
+                    throw new IllegalStateException("Frame too large: "
+                            + frame.data.length + " > " + input.remaining());
                 }
                 input.put(frame.data);
                 // Local clock: the Sender's PTS is meaningless on the Host and

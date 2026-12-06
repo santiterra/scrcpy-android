@@ -348,7 +348,7 @@ public final class GamepadController {
                 return name;
             }
         }
-        return "Mando";
+        return appContext != null ? appContext.getString(org.scrcpyandroid.R.string.gamepad_default_name) : "Gamepad";
     }
 
     public boolean handleKeyEvent(KeyEvent event) {
@@ -475,8 +475,8 @@ public final class GamepadController {
                 return true;
             case KeyEvent.KEYCODE_BUTTON_L2:
                 if (listener != null) {
-                    listener.onGamepadInfo("L2 key: eje=" + hasLeftTriggerAxis
-                            + " analogico=" + leftTriggerAnalog);
+                    listener.onGamepadInfo("L2 key: axis=" + hasLeftTriggerAxis
+                            + " analog=" + leftTriggerAnalog);
                 }
                 if (!hasLeftTriggerAxis) {
                     leftTriggerDigital = down;
@@ -485,8 +485,8 @@ public final class GamepadController {
                 return true;
             case KeyEvent.KEYCODE_BUTTON_R2:
                 if (listener != null) {
-                    listener.onGamepadInfo("R2 key: eje=" + hasRightTriggerAxis
-                            + " analogico=" + rightTriggerAnalog);
+                    listener.onGamepadInfo("R2 key: axis=" + hasRightTriggerAxis
+                            + " analog=" + rightTriggerAnalog);
                 }
                 if (!hasRightTriggerAxis) {
                     rightTriggerDigital = down;
