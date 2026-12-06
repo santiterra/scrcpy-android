@@ -97,14 +97,26 @@
     <string name="mirror_vol_down">Vol −</string>
     <string name="mirror_notifications">Notif.</string>
     <string name="mirror_menu">Menu</string>
-    <string name="mirror_text">Text</string>
     <string name="gamepad_status_none">Gamepad: —</string>
     <string name="gamepad_status_on">Gamepad: %1$s</string>
+    <string name="gamepad_status_multi">Gamepads: %1$d active</string>
+    <string name="gamepad_mode">Controller layout</string>
+    <string name="gamepad_deadzone_value">Stick deadzone: %1$d%%</string>
+    <string name="gamepad_rumble">Controller vibration</string>
+    <string name="gamepad_rumble_desc">Force feedback rumble forwarding</string>
+    <string-array name="gamepad_mode_labels">
+        <item>Auto</item>
+        <item>Xbox</item>
+        <item>PlayStation</item>
+    </string-array>
+    <string-array name="gamepad_mode_values" translatable="false">
+        <item>auto</item>
+        <item>xbox</item>
+        <item>playstation</item>
+    </string-array>
     <string name="gamepad_attached">Gamepad forwarded to Sender: %1$s</string>
     <string name="gamepad_default_name">Gamepad</string>
     <string name="gamepad_row_label" translatable="false">%1$s\n%2$04x:%3$04x</string>
-    <string name="send_text_title">Send text to Sender</string>
-    <string name="send">Send</string>
 
     <string name="usb_permission_denied">USB permission denied. Try again and accept the Android prompt.</string>
     <string name="no_device">No ADB device connected.</string>
@@ -268,6 +280,77 @@
     <string name="wifi_err_tcp5555_reconnect">Failed to reconnect on TCP port 5555.</string>
     <string name="wifi_status_waiting_port">Paired with %1$s — waiting for Wireless debugging port…</string>
     <string name="switch_wifi_interrupted">Switch to Wi-Fi was interrupted.</string>
+    <string name="usb_err_no_adb_interface">Device does not expose an ADB interface. Enable USB debugging on the Sender.</string>
+    <string name="usb_err_missing_permission">Missing Android USB permission. Reconnect and accept the prompt.</string>
+    <string name="usb_err_open_failed">Could not open USB device (permission denied).</string>
+    <string name="usb_err_claim_failed">Could not claim ADB interface. Another service may be using the device.</string>
+    <string name="usb_err_no_bulk_endpoints">ADB interface does not expose bulk IN/OUT endpoints.</string>
+    <string name="usb_diag_interface">  interface %1$d: class=%2$s sub=%3$s proto=%4$s</string>
+    <string name="usb_diag_endpoint">    endpoint 0x%1$s %2$s type=%3$d max=%4$d</string>
+    <string name="stage_checking_server">Checking server on Sender…</string>
+    <string name="wifi_retrying_discover">Checking updated Wireless debugging port…</string>
+    <string name="turn_screen_off">Turn Sender screen off on connect</string>
+    <string name="turn_screen_off_desc">Turns off the Sender physical screen as soon as mirroring starts.</string>
+    <string name="power_off_on_close">Turn off Sender on disconnect</string>
+    <string name="power_off_on_close_desc">Turns off the Sender screen when closing the mirror session.</string>
+    <string name="clipboard_sync">Sync clipboard</string>
+    <string name="clipboard_sync_desc">Automatically sync clipboard text between Host and Sender.</string>
+    <string name="mirror_screen_off">Screen off</string>
+    <string name="mirror_screen_on">Screen on</string>
+    <string name="mirror_mute">Mute</string>
+    <string name="mirror_unmute">Unmute</string>
+    <string name="mirror_stats">Stats</string>
+    <string name="mirror_stats_format">%1$d fps · %2$.1f Mbps · %3$d drop</string>
+    <string name="mirror_paste">Paste</string>
+    <string name="mirror_keyboard">Keyboard</string>
+    <string name="mirror_keyboard_hint">Type to send to Sender…</string>
+    <string name="mirror_scale_fit">Fit</string>
+    <string name="mirror_scale_fill">Fill</string>
+    <string name="mirror_scale_stretch">Stretch</string>
+    <string name="mirror_zoom">Zoom</string>
+    <string name="mirror_zoom_exit">Exit zoom (%1$.1fx)</string>
+    <string name="video_codec">Video codec</string>
+    <string name="audio_codec">Audio codec</string>
+    <string name="max_fps">Max FPS</string>
+    <string name="virtual_display">Virtual display (Host aspect ratio)</string>
+    <string name="virtual_display_desc">Creates a virtual screen on the Sender matching the Host screen aspect ratio.</string>
+    <string name="mirror_launch_app">Launch app</string>
+    <string name="launch_app_title">Launch app on Sender</string>
+    <string name="launch_app_search_hint">Search apps…</string>
+    <string name="launch_app_loading">Loading Sender apps…</string>
+    <string name="launch_app_empty">No launchable apps found.</string>
+    <string-array name="video_codec_labels">
+        <item>H.264 (default)</item>
+        <item>H.265 (HEVC)</item>
+        <item>AV1</item>
+    </string-array>
+    <string-array name="video_codec_values" translatable="false">
+        <item>h264</item>
+        <item>h265</item>
+        <item>av1</item>
+    </string-array>
+    <string-array name="audio_codec_labels">
+        <item>Opus (recommended)</item>
+        <item>AAC</item>
+        <item>Raw PCM</item>
+    </string-array>
+    <string-array name="audio_codec_values" translatable="false">
+        <item>opus</item>
+        <item>aac</item>
+        <item>raw</item>
+    </string-array>
+    <string-array name="fps_labels">
+        <item>30 FPS</item>
+        <item>60 FPS</item>
+        <item>90 FPS</item>
+        <item>120 FPS</item>
+    </string-array>
+    <string-array name="fps_values" translatable="false">
+        <item>30</item>
+        <item>60</item>
+        <item>90</item>
+        <item>120</item>
+    </string-array>
     <string name="notif_mirror_channel">Mirror Session</string>
     <string name="notif_mirror_channel_desc">Active mirror session foreground service</string>
     <string name="notif_mirror_title">Mirroring active</string>

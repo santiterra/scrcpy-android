@@ -27,7 +27,7 @@ public class AdbStream implements Closeable {
 	/** A queue of data from the target's write packets */
 	private Queue<byte[]> readQueue;
 
-    /** false = el OKAY se envía cuando el consumidor retira el payload (backpressure). */
+    /** false = OKAY is sent when the consumer dequeues the payload (backpressure). */
     private final boolean autoReady;
 	
 	/** Indicates whether the connection is closed already */

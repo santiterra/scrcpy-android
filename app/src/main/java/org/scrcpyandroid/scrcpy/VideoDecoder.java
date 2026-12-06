@@ -14,6 +14,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Decodes the H.264 stream produced by scrcpy-server and renders it directly
@@ -30,6 +31,7 @@ public final class VideoDecoder {
 
     private volatile Surface surface;
     private volatile Surface pendingSurface;
+    private final String videoCodec;
     private final Listener listener;
     private final BlockingQueue<Frame> queue = new ArrayBlockingQueue<>(2);
     private final MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
@@ -42,10 +44,17 @@ public final class VideoDecoder {
     private volatile MediaCodec codec;
     private int sessionWidth;
     private int sessionHeight;
+    private final AtomicLong framesRendered = new AtomicLong();
+    private final AtomicLong framesDropped = new AtomicLong();
     private int framesOut;
 
     public VideoDecoder(Surface surface, Listener listener) {
+        this(surface, "h264", listener);
+    }
+
+    public VideoDecoder(Surface surface, String videoCodec, Listener listener) {
         this.surface = surface;
+        this.videoCodec = videoCodec != null ? videoCodec : "h264";
         this.listener = listener;
         this.thread = new Thread(this::decodeLoop, "scrcpy-decoder");
         this.thread.setDaemon(true);
@@ -64,6 +73,48 @@ public final class VideoDecoder {
         Frame marker = new Frame();
         marker.surfaceUpdate = true;
         queue.offer(marker);
+    }
+
+    public static final String MIME_VIDEO_AV1 = "video/av01";
+
+    public static String mimeTypeFor(String scrcpyCodec) {
+        if ("h265".equalsIgnoreCase(scrcpyCodec) || "hevc".equalsIgnoreCase(scrcpyCodec)) {
+            return MediaFormat.MIMETYPE_VIDEO_HEVC;
+        }
+        if ("av1".equalsIgnoreCase(scrcpyCodec)) {
+            return MIME_VIDEO_AV1;
+        }
+        return MediaFormat.MIMETYPE_VIDEO_AVC;
+    }
+
+    public static boolean isCodecSupported(String scrcpyCodec) {
+        if (scrcpyCodec == null) {
+            return false;
+        }
+        String mime;
+        if ("h264".equalsIgnoreCase(scrcpyCodec)) {
+            mime = MediaFormat.MIMETYPE_VIDEO_AVC;
+        } else if ("h265".equalsIgnoreCase(scrcpyCodec) || "hevc".equalsIgnoreCase(scrcpyCodec)) {
+            mime = MediaFormat.MIMETYPE_VIDEO_HEVC;
+        } else if ("av1".equalsIgnoreCase(scrcpyCodec)) {
+            mime = MIME_VIDEO_AV1;
+        } else {
+            return false;
+        }
+        try {
+            android.media.MediaCodecList list = new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
+            return list.findDecoderForFormat(MediaFormat.createVideoFormat(mime, 1280, 720)) != null;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public long getFramesRendered() {
+        return framesRendered.get();
+    }
+
+    public long getFramesDropped() {
+        return framesDropped.get();
     }
 
     public void start() {
@@ -107,7 +158,7 @@ public final class VideoDecoder {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
         try {
             while (running) {
-                // Bloqueo real: procesa el frame en cuanto llega, sin dormir 10 ms.
+                // Blocking take: process each frame as soon as it arrives without polling.
                 Frame frame = queue.take();
                 if (!running) {
                     break;
@@ -163,24 +214,29 @@ public final class VideoDecoder {
             height = sessionHeight;
         }
         if (width <= 0 || height <= 0) {
-            throw new IllegalStateException("Tamaño de vídeo desconocido");
+            throw new IllegalStateException("Unknown video size");
         }
 
-        List<byte[]> nalUnits = splitAnnexB(config);
-        byte[] sps = firstNalOfType(nalUnits, 7);
-        byte[] pps = firstNalOfType(nalUnits, 8);
-        MediaFormat format = buildFormat(width, height, sps, pps, config, true);
+        String mime = mimeTypeFor(videoCodec);
+        byte[] sps = null;
+        byte[] pps = null;
+        if (MediaFormat.MIMETYPE_VIDEO_AVC.equals(mime)) {
+            List<byte[]> nalUnits = splitAnnexB(config);
+            sps = firstNalOfType(nalUnits, 7);
+            pps = firstNalOfType(nalUnits, 8);
+        }
+        MediaFormat format = buildFormat(mime, width, height, sps, pps, config, true);
 
         MediaCodec created = null;
         try {
-            created = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+            created = MediaCodec.createDecoderByType(mime);
             try {
                 created.configure(format, surface, null, 0);
             } catch (RuntimeException firstError) {
                 // Retry with a clean MediaFormat without optional low-latency / operating-rate hints.
                 created.release();
-                created = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
-                created.configure(buildFormat(width, height, sps, pps, config, false), surface, null, 0);
+                created = MediaCodec.createDecoderByType(mime);
+                created.configure(buildFormat(mime, width, height, sps, pps, config, false), surface, null, 0);
             }
             created.start();
             codec = created;
@@ -191,13 +247,13 @@ public final class VideoDecoder {
                 } catch (RuntimeException ignored) {
                 }
             }
-            throw new IllegalStateException("No se pudo iniciar el decodificador H.264: " + e.getMessage(), e);
+            throw new IllegalStateException("Failed to start " + videoCodec + " decoder: " + e.getMessage(), e);
         }
     }
 
-    private static MediaFormat buildFormat(int width, int height, byte[] sps, byte[] pps,
+    private static MediaFormat buildFormat(String mime, int width, int height, byte[] sps, byte[] pps,
                                            byte[] config, boolean lowLatencyHints) {
-        MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
+        MediaFormat format = MediaFormat.createVideoFormat(mime, width, height);
         format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, Math.max(2 * 1024 * 1024, width * height));
         if (lowLatencyHints) {
             format.setInteger(MediaFormat.KEY_PRIORITY, 0);
@@ -212,8 +268,8 @@ public final class VideoDecoder {
         if (pps != null) {
             format.setByteBuffer("csd-1", ByteBuffer.wrap(pps));
         }
-        if (sps == null && pps == null) {
-            // Last resort: some decoders accept the whole config as extradata.
+        if (sps == null && pps == null && config != null && config.length > 0) {
+            // HEVC (VPS+SPS+PPS), AV1 config, or H.264 fallback extradata.
             format.setByteBuffer("csd-0", ByteBuffer.wrap(config));
         }
         return format;
@@ -229,12 +285,12 @@ public final class VideoDecoder {
                 }
                 input.clear();
                 if (input.remaining() < frame.data.length) {
-                    throw new IllegalStateException("Frame demasiado grande para el decodificador ("
-                            + frame.data.length + " > " + input.remaining() + ")");
+                    throw new IllegalStateException("Frame too large: "
+                            + frame.data.length + " > " + input.remaining());
                 }
                 input.put(frame.data);
-                // Reloj local: el PTS del Emisor no tiene sentido en el Host y
-                // puede hacer que la Surface retenga frames en el futuro.
+                // Local clock: the Sender's PTS is meaningless on the Host and
+                // could cause the Surface to hold frames in the future.
                 long nowUs = System.nanoTime() / 1000;
                 int flags = frame.keyFrame ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
                 codec.queueInputBuffer(inputIndex, 0, frame.data.length, nowUs, flags);
@@ -257,6 +313,7 @@ public final class VideoDecoder {
                     // A newer decoded frame is already ready: drop the stale one
                     // instead of queuing multiple frames onto SurfaceFlinger VSYNCs.
                     codec.releaseOutputBuffer(pendingIndex, false);
+                    framesDropped.incrementAndGet();
                 }
                 pendingIndex = outputIndex;
                 if (framesOut++ == 0) {
@@ -276,9 +333,11 @@ public final class VideoDecoder {
             if (running && s != null && s.isValid()) {
                 // Render on the next VSYNC; never wait for the remote timestamp.
                 codec.releaseOutputBuffer(pendingIndex, System.nanoTime());
+                framesRendered.incrementAndGet();
             } else {
                 // Shutting down or Surface released during PiP transition: never render.
                 codec.releaseOutputBuffer(pendingIndex, false);
+                framesDropped.incrementAndGet();
             }
         }
     }

@@ -78,6 +78,16 @@ public class MainActivity extends AppCompatActivity {
     static final String PREF_BITRATE = "bitrate";
     static final String PREF_STAY_AWAKE = "stay_awake";
     static final String PREF_AUDIO = "audio";
+    static final String PREF_VIDEO_CODEC = "video_codec";
+    static final String PREF_AUDIO_CODEC = "audio_codec";
+    static final String PREF_MAX_FPS = "max_fps";
+    static final String PREF_VIRTUAL_DISPLAY = "virtual_display";
+    public static final String PREF_GAMEPAD_MODE = "gamepad_mode";
+    public static final String PREF_GAMEPAD_DEADZONE = "gamepad_deadzone";
+    public static final String PREF_GAMEPAD_RUMBLE = "gamepad_rumble";
+    public static final String PREF_TURN_SCREEN_OFF = "turn_screen_off";
+    public static final String PREF_POWER_OFF_ON_CLOSE = "power_off_on_close";
+    public static final String PREF_CLIPBOARD_SYNC = "clipboard_sync";
 
     private UsbManager usbManager;
     private InputManager inputManager;
@@ -775,7 +785,7 @@ public class MainActivity extends AppCompatActivity {
                 usbStatus.setText(R.string.usb_unavailable);
                 applyHeroStyle(UsbHeroView.State.IDLE, R.color.status_disconnected,
                         R.string.hero_chip_searching, R.string.step2_title);
-                switchWifiButton.setVisibility(View.INVISIBLE);
+                switchWifiButton.setVisibility(View.GONE);
                 switchWifiButton.setEnabled(!usbBridgeBusy);
             }
             return;
@@ -790,7 +800,7 @@ public class MainActivity extends AppCompatActivity {
                 usbStatus.setText(R.string.usb_not_found);
                 applyHeroStyle(UsbHeroView.State.IDLE, R.color.status_disconnected,
                         R.string.hero_chip_searching, R.string.step2_title);
-                switchWifiButton.setVisibility(View.INVISIBLE);
+                switchWifiButton.setVisibility(View.GONE);
                 switchWifiButton.setEnabled(!usbBridgeBusy);
             }
             return;
@@ -831,7 +841,7 @@ public class MainActivity extends AppCompatActivity {
         } else {
             applyHeroStyle(UsbHeroView.State.FOUND, R.color.status_warning,
                     R.string.hero_chip_permission, R.string.hero_title_found);
-            switchWifiButton.setVisibility(View.INVISIBLE);
+            switchWifiButton.setVisibility(View.GONE);
             switchWifiButton.setEnabled(!usbBridgeBusy);
         }
     }
@@ -2291,7 +2301,9 @@ public class MainActivity extends AppCompatActivity {
         int globalResIdx = prefs.getInt(PREF_RESOLUTION, 3);
         int globalBitIdx = prefs.getInt(PREF_BITRATE, 0);
         boolean globalAudio = prefs.getBoolean(PREF_AUDIO, true);
-        String globalGamepadMode = "auto";
+        String[] modeValues = getResources().getStringArray(R.array.gamepad_mode_values);
+        int modeIndex = Math.max(0, Math.min(modeValues.length - 1, prefs.getInt(PREF_GAMEPAD_MODE, 0)));
+        String globalGamepadMode = modeValues[modeIndex];
 
         int resIdx = globalResIdx;
         int bitIdx = globalBitIdx;
@@ -2323,6 +2335,25 @@ public class MainActivity extends AppCompatActivity {
         int resolution = Integer.parseInt(resValues[resIndex]);
         int bitrate = Integer.parseInt(bitValues[bitIndex]);
         boolean stayAwake = prefs.getBoolean(PREF_STAY_AWAKE, true);
+        String[] vCodecValues = getResources().getStringArray(R.array.video_codec_values);
+        String[] aCodecValues = getResources().getStringArray(R.array.audio_codec_values);
+        String[] fpsValues = getResources().getStringArray(R.array.fps_values);
+        int vCodecIdx = Math.max(0, Math.min(vCodecValues.length - 1, prefs.getInt(PREF_VIDEO_CODEC, 0)));
+        int aCodecIdx = Math.max(0, Math.min(aCodecValues.length - 1, prefs.getInt(PREF_AUDIO_CODEC, 0)));
+        int fpsIdx = Math.max(0, Math.min(fpsValues.length - 1, prefs.getInt(PREF_MAX_FPS, 1)));
+        String videoCodec = vCodecValues[vCodecIdx];
+        if (!org.scrcpyandroid.scrcpy.VideoDecoder.isCodecSupported(videoCodec)) {
+            videoCodec = "h264";
+        }
+        String audioCodec = aCodecValues[aCodecIdx];
+        if (!org.scrcpyandroid.scrcpy.AudioPlayer.isCodecSupported(audioCodec)) {
+            audioCodec = "raw";
+        }
+        int maxFps = Integer.parseInt(fpsValues[fpsIdx]);
+        boolean virtualDisplay = prefs.getBoolean(PREF_VIRTUAL_DISPLAY, false);
+        boolean turnScreenOff = prefs.getBoolean(PREF_TURN_SCREEN_OFF, false);
+        boolean powerOffOnClose = prefs.getBoolean(PREF_POWER_OFF_ON_CLOSE, false);
+        boolean clipboardSync = prefs.getBoolean(PREF_CLIPBOARD_SYNC, true);
 
         Intent intent = new Intent(this, MirrorActivity.class);
         intent.putExtra(MirrorActivity.EXTRA_TARGET, target);
@@ -2333,7 +2364,16 @@ public class MainActivity extends AppCompatActivity {
         intent.putExtra(MirrorActivity.EXTRA_BITRATE, bitrate);
         intent.putExtra(MirrorActivity.EXTRA_STAY_AWAKE, stayAwake);
         intent.putExtra(MirrorActivity.EXTRA_AUDIO, audio);
+        intent.putExtra(MirrorActivity.EXTRA_VIDEO_CODEC, videoCodec);
+        intent.putExtra(MirrorActivity.EXTRA_AUDIO_CODEC, audioCodec);
+        intent.putExtra(MirrorActivity.EXTRA_MAX_FPS, maxFps);
+        intent.putExtra(MirrorActivity.EXTRA_VIRTUAL_DISPLAY, virtualDisplay);
+        intent.putExtra(MirrorActivity.EXTRA_TURN_SCREEN_OFF, turnScreenOff);
+        intent.putExtra(MirrorActivity.EXTRA_POWER_OFF_ON_CLOSE, powerOffOnClose);
+        intent.putExtra(MirrorActivity.EXTRA_CLIPBOARD_SYNC, clipboardSync);
         intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_MODE, gamepadMode);
+        intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_DEADZONE, prefs.getInt(PREF_GAMEPAD_DEADZONE, 4));
+        intent.putExtra(MirrorActivity.EXTRA_GAMEPAD_RUMBLE, prefs.getBoolean(PREF_GAMEPAD_RUMBLE, true));
         startActivity(intent);
     }
 
@@ -2346,7 +2386,7 @@ public class MainActivity extends AppCompatActivity {
         boolean any = false;
         for (UsbDevice device : usbManager.getDeviceList().values()) {
             any = true;
-            sb.append(UsbAdb.describe(device));
+            sb.append(UsbAdb.describe(this, device));
             sb.append(getString(R.string.diag_app_permission,
                     getString(usbManager.hasPermission(device) ? R.string.yes : R.string.no)));
             sb.append("\n\n");

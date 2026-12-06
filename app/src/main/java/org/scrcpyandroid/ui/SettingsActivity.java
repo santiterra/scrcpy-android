@@ -42,11 +42,22 @@ public class SettingsActivity extends AppCompatActivity {
 
     private Spinner resolutionSpinner;
     private Spinner bitrateSpinner;
+    private Spinner videoCodecSpinner;
+    private Spinner maxFpsSpinner;
+    private Spinner audioCodecSpinner;
     private Spinner themeSpinner;
     private Spinner languageSpinner;
+    private Spinner gamepadModeSpinner;
+    private com.google.android.material.slider.Slider deadzoneSlider;
+    private TextView deadzoneLabel;
     private MaterialSwitch stayAwakeSwitch;
     private MaterialSwitch audioSwitch;
+    private MaterialSwitch virtualDisplaySwitch;
+    private MaterialSwitch turnScreenOffSwitch;
+    private MaterialSwitch powerOffOnCloseSwitch;
+    private MaterialSwitch clipboardSyncSwitch;
     private MaterialSwitch quickReconnectSwitch;
+    private MaterialSwitch gamepadRumbleSwitch;
     private LinearLayout gamepadList;
     private InputManager inputManager;
     private CalibrationDialog calibrationDialog;
@@ -135,25 +146,77 @@ public class SettingsActivity extends AppCompatActivity {
 
         resolutionSpinner = findViewById(R.id.spinner_resolution);
         bitrateSpinner = findViewById(R.id.spinner_bitrate);
+        videoCodecSpinner = findViewById(R.id.spinner_video_codec);
+        maxFpsSpinner = findViewById(R.id.spinner_max_fps);
+        audioCodecSpinner = findViewById(R.id.spinner_audio_codec);
         themeSpinner = findViewById(R.id.spinner_theme);
         languageSpinner = findViewById(R.id.spinner_language);
+        gamepadModeSpinner = findViewById(R.id.spinner_gamepad_mode);
+        deadzoneSlider = findViewById(R.id.slider_deadzone);
+        deadzoneLabel = findViewById(R.id.text_deadzone_label);
         stayAwakeSwitch = findViewById(R.id.switch_awake);
         audioSwitch = findViewById(R.id.switch_audio);
+        virtualDisplaySwitch = findViewById(R.id.switch_virtual_display);
+        turnScreenOffSwitch = findViewById(R.id.switch_turn_screen_off);
+        powerOffOnCloseSwitch = findViewById(R.id.switch_power_off_on_close);
+        clipboardSyncSwitch = findViewById(R.id.switch_clipboard_sync);
         quickReconnectSwitch = findViewById(R.id.switch_wifi_quick_reconnect);
+        gamepadRumbleSwitch = findViewById(R.id.switch_gamepad_rumble);
         gamepadList = findViewById(R.id.gamepad_list);
 
         setupSpinner(resolutionSpinner, R.array.resolution_labels, MainActivity.PREF_RESOLUTION, 3);
         setupSpinner(bitrateSpinner, R.array.bitrate_labels, MainActivity.PREF_BITRATE, 0);
+        setupSpinner(videoCodecSpinner, R.array.video_codec_labels, MainActivity.PREF_VIDEO_CODEC, 0);
+        setupSpinner(maxFpsSpinner, R.array.fps_labels, MainActivity.PREF_MAX_FPS, 1);
+        setupSpinner(audioCodecSpinner, R.array.audio_codec_labels, MainActivity.PREF_AUDIO_CODEC, 0);
+        setupSpinner(gamepadModeSpinner, R.array.gamepad_mode_labels, MainActivity.PREF_GAMEPAD_MODE, 0);
         setupThemeSpinner(prefs);
         setupLanguageSpinner();
+
+        int deadzoneVal = Math.max(0, Math.min(25, prefs.getInt(MainActivity.PREF_GAMEPAD_DEADZONE, 4)));
+        if (deadzoneSlider != null) {
+            deadzoneSlider.setValue(deadzoneVal);
+            deadzoneLabel.setText(getString(R.string.gamepad_deadzone_value, deadzoneVal));
+            deadzoneSlider.addOnChangeListener((slider, value, fromUser) -> {
+                int iv = Math.round(value);
+                deadzoneLabel.setText(getString(R.string.gamepad_deadzone_value, iv));
+                prefs.edit().putInt(MainActivity.PREF_GAMEPAD_DEADZONE, iv).apply();
+            });
+        }
+
+        if (gamepadRumbleSwitch != null) {
+            gamepadRumbleSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_GAMEPAD_RUMBLE, true));
+            gamepadRumbleSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                    prefs.edit().putBoolean(MainActivity.PREF_GAMEPAD_RUMBLE, isChecked).apply());
+        }
 
         stayAwakeSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_STAY_AWAKE, true));
         stayAwakeSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
                 prefs.edit().putBoolean(MainActivity.PREF_STAY_AWAKE, isChecked).apply());
 
-        audioSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_AUDIO, true));
-        audioSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
-                prefs.edit().putBoolean(MainActivity.PREF_AUDIO, isChecked).apply());
+        boolean audioEnabled = prefs.getBoolean(MainActivity.PREF_AUDIO, true);
+        audioSwitch.setChecked(audioEnabled);
+        audioCodecSpinner.setEnabled(audioEnabled);
+        audioSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            prefs.edit().putBoolean(MainActivity.PREF_AUDIO, isChecked).apply();
+            audioCodecSpinner.setEnabled(isChecked);
+        });
+
+        virtualDisplaySwitch.setChecked(prefs.getBoolean(MainActivity.PREF_VIRTUAL_DISPLAY, false));
+        virtualDisplaySwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(MainActivity.PREF_VIRTUAL_DISPLAY, isChecked).apply());
+
+        turnScreenOffSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_TURN_SCREEN_OFF, false));
+        turnScreenOffSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(MainActivity.PREF_TURN_SCREEN_OFF, isChecked).apply());
+
+        powerOffOnCloseSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_POWER_OFF_ON_CLOSE, false));
+        powerOffOnCloseSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(MainActivity.PREF_POWER_OFF_ON_CLOSE, isChecked).apply());
+
+        clipboardSyncSwitch.setChecked(prefs.getBoolean(MainActivity.PREF_CLIPBOARD_SYNC, true));
+        clipboardSyncSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(MainActivity.PREF_CLIPBOARD_SYNC, isChecked).apply());
 
         if (quickReconnectSwitch != null) {
             quickReconnectSwitch.setChecked(SavedSendersStore.isQuickReconnectEnabled(this));

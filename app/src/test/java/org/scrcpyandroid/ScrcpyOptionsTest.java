@@ -70,7 +70,24 @@ public class ScrcpyOptionsTest {
         assertTrue(options.buildCommand(1).endsWith(" stay_awake=true"));
 
         options.stayAwake = false;
-        assertTrue(options.buildCommand(1).endsWith(" stay_awake=false"));
+        assertTrue(options.buildCommand(1).contains(" stay_awake=false"));
+    }
+
+    @Test
+    public void powerOffOnCloseAndClipboardAutosyncOptions() {
+        ScrcpyOptions options = new ScrcpyOptions(0, 8_000_000);
+        assertFalse(options.powerOffOnClose);
+        assertFalse(options.clipboardAutosync);
+
+        String cmdDefault = options.buildCommand(1);
+        assertTrue(cmdDefault.contains(" clipboard_autosync=false"));
+        assertFalse(cmdDefault.contains("power_off_on_close"));
+
+        options.powerOffOnClose = true;
+        options.clipboardAutosync = true;
+        String cmdCustom = options.buildCommand(1);
+        assertTrue(cmdCustom.contains(" clipboard_autosync=true"));
+        assertTrue(cmdCustom.endsWith(" power_off_on_close=true"));
     }
 
     @Test
@@ -101,5 +118,21 @@ public class ScrcpyOptionsTest {
         } finally {
             Locale.setDefault(previous);
         }
+    }
+
+    @Test
+    public void buildCommandIncludesVideoAudioCodecsFpsAndVirtualDisplay() {
+        ScrcpyOptions options = new ScrcpyOptions(1920, 12_000_000);
+        options.videoCodec = "h265";
+        options.audioCodec = "opus";
+        options.maxFps = 120;
+        options.newDisplay = "1920x1080/320";
+
+        String cmd = options.buildCommand(0x1234);
+        assertTrue(cmd.contains(" video_codec=h265 "));
+        assertTrue(cmd.contains(" audio_codec=opus "));
+        assertTrue(cmd.contains(" max_fps=120 "));
+        assertTrue(cmd.contains(" new_display=1920x1080/320 "));
+        assertTrue(cmd.contains(" vd_system_decorations=true "));
     }
 }
