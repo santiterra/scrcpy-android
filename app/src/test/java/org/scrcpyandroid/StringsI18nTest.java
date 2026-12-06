@@ -22,9 +22,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Enforces the AGENTS.md i18n rule: values/strings.xml (EN) and
- * values-es/strings.xml (ES) must keep translatable keys, string-array lengths,
- * and format placeholders (%1$s, %1$d, etc.) 100% in sync.
+ * Verifies that values/strings.xml (EN) and values-es/strings.xml (ES)
+ * keep translatable keys, string-array lengths, and format placeholders
+ * (%1$s, %1$d, etc.) 100% in sync.
  */
 public class StringsI18nTest {
 

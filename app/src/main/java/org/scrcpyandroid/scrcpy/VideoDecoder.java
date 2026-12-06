@@ -91,7 +91,7 @@ public final class VideoDecoder {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
         try {
             while (running) {
-                // Bloqueo real: procesa el frame en cuanto llega, sin dormir 10 ms.
+                // Blocking take: process each frame as soon as it arrives without polling.
                 Frame frame = queue.take();
                 if (!running) {
                     break;
@@ -201,8 +201,8 @@ public final class VideoDecoder {
                             + frame.data.length + " > " + input.remaining() + ")");
                 }
                 input.put(frame.data);
-                // Reloj local: el PTS del Emisor no tiene sentido en el Host y
-                // puede hacer que la Surface retenga frames en el futuro.
+                // Local clock: the Sender's PTS is meaningless on the Host and
+                // could cause the Surface to hold frames in the future.
                 long nowUs = System.nanoTime() / 1000;
                 int flags = frame.keyFrame ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
                 codec.queueInputBuffer(inputIndex, 0, frame.data.length, nowUs, flags);

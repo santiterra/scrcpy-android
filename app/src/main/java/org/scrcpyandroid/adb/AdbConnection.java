@@ -194,8 +194,8 @@ public class AdbConnection implements Closeable {
 									/* Got some data from our partner */
 									waitingStream.addPayload(msg.getPayload());
 
-									/* Vídeo: read() envía el OKAY al consumir el
-									 * dato, para que la cola no crezca sin límite. */
+									/* Video: read() sends OKAY upon consuming the
+									 * payload so the queue cannot grow unbounded. */
 									if (waitingStream.isAutoReady()) {
 										waitingStream.sendReady();
 									}
