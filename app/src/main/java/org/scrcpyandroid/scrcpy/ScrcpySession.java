@@ -188,7 +188,7 @@ public final class ScrcpySession {
                 if (usbManager == null) {
                     throw new IOException(str(R.string.usb_unavailable));
                 }
-                openedChannel = UsbAdb.openChannel(usbManager, target.usbDevice);
+                openedChannel = UsbAdb.openChannel(context, usbManager, target.usbDevice);
                 log("USB opened; ADB interface claimed");
             } else {
                 stage(str(R.string.stage_connecting_tcp, target.host, target.port));
@@ -273,14 +273,49 @@ public final class ScrcpySession {
                 });
             }
 
-            stage(str(R.string.stage_pushing_server));
+            stage(str(R.string.stage_checking_server));
             byte[] server = readAsset("scrcpy-server.jar");
-            SyncClient.push(openedAdb, ScrcpyOptions.SERVER_PATH, server, 33188);
-            android.util.Log.i(TAG, "Server pushed");
+            boolean serverPresent = false;
+            try {
+                long remoteSize = SyncClient.statSize(openedAdb, ScrcpyOptions.SERVER_PATH);
+                if (remoteSize == server.length) {
+                    AdbStream verStream = openedAdb.open("shell:cat /data/local/tmp/scrcpy-server.ver");
+                    try {
+                        ByteArrayOutputStream verOut = new ByteArrayOutputStream();
+                        byte[] chunk;
+                        while (verOut.size() < 256 && (chunk = verStream.read()) != null) {
+                            verOut.write(chunk);
+                        }
+                        String expectedVer = ScrcpyOptions.SERVER_VERSION + ":" + server.length;
+                        String actualVer = new String(verOut.toByteArray(), StandardCharsets.UTF_8).trim();
+                        if (expectedVer.equals(actualVer)) {
+                            serverPresent = true;
+                        }
+                    } finally {
+                        closeQuietly(verStream);
+                    }
+                }
+            } catch (Exception e) {
+                // Ignore stat/ver check errors and proceed with push
+            }
+
+            if (serverPresent) {
+                log("scrcpy-server already present on Sender, skipping push");
+            } else {
+                stage(str(R.string.stage_pushing_server));
+                SyncClient.push(openedAdb, ScrcpyOptions.SERVER_PATH, server, 33188);
+                try {
+                    String marker = ScrcpyOptions.SERVER_VERSION + ":" + server.length;
+                    SyncClient.push(openedAdb, "/data/local/tmp/scrcpy-server.ver", marker.getBytes(StandardCharsets.UTF_8), 33188);
+                } catch (IOException e) {
+                    // Ignore marker write failure
+                }
+            }
+            android.util.Log.i(TAG, "Server pushed or verified");
             if (stopped) {
                 return;
             }
-            log("scrcpy-server " + ScrcpyOptions.SERVER_VERSION + " pushed (" + server.length + " bytes)");
+            log("scrcpy-server " + ScrcpyOptions.SERVER_VERSION + " ready (" + server.length + " bytes)");
 
             stage(str(R.string.stage_starting_server));
             String command = options.buildCommand(scid);

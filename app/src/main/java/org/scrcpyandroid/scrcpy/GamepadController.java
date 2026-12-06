@@ -348,7 +348,7 @@ public final class GamepadController {
                 return name;
             }
         }
-        return "Mando";
+        return appContext != null ? appContext.getString(org.scrcpyandroid.R.string.gamepad_default_name) : "Gamepad";
     }
 
     public boolean handleKeyEvent(KeyEvent event) {
@@ -475,8 +475,8 @@ public final class GamepadController {
                 return true;
             case KeyEvent.KEYCODE_BUTTON_L2:
                 if (listener != null) {
-                    listener.onGamepadInfo("L2 key: eje=" + hasLeftTriggerAxis
-                            + " analogico=" + leftTriggerAnalog);
+                    listener.onGamepadInfo("L2 key: axis=" + hasLeftTriggerAxis
+                            + " analog=" + leftTriggerAnalog);
                 }
                 if (!hasLeftTriggerAxis) {
                     leftTriggerDigital = down;
@@ -485,8 +485,8 @@ public final class GamepadController {
                 return true;
             case KeyEvent.KEYCODE_BUTTON_R2:
                 if (listener != null) {
-                    listener.onGamepadInfo("R2 key: eje=" + hasRightTriggerAxis
-                            + " analogico=" + rightTriggerAnalog);
+                    listener.onGamepadInfo("R2 key: axis=" + hasRightTriggerAxis
+                            + " analog=" + rightTriggerAnalog);
                 }
                 if (!hasRightTriggerAxis) {
                     rightTriggerDigital = down;
@@ -824,9 +824,9 @@ public final class GamepadController {
         if (device == null) {
             return ranges.containsKey(axis);
         }
-        // Consultar también con las fuentes reales del dispositivo: muchos
-        // mandos combinan SOURCE_JOYSTICK con SOURCE_BUTTON/SOURCE_DPAD, y
-        // getMotionRange(axis, SOURCE_JOYSTICK) devuelve null en ese caso.
+        // Also query with the device's actual sources: many controllers
+        // combine SOURCE_JOYSTICK with SOURCE_BUTTON/SOURCE_DPAD, and
+        // getMotionRange(axis, SOURCE_JOYSTICK) returns null in that case.
         if (device.getMotionRange(axis, device.getSources()) != null) {
             return true;
         }

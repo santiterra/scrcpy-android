@@ -234,6 +234,15 @@
     <string name="wifi_err_tcp5555_reconnect">No se pudo reconectar por el puerto TCP 5555.</string>
     <string name="wifi_status_waiting_port">Emparejado con %1$s — esperando puerto de depuración inalámbrica…</string>
     <string name="switch_wifi_interrupted">El cambio a Wi-Fi fue interrumpido.</string>
+    <string name="usb_err_no_adb_interface">El dispositivo no expone una interfaz ADB. Activa la depuración USB en el Emisor.</string>
+    <string name="usb_err_missing_permission">Falta el permiso USB de Android. Vuelve a conectar y acepta el aviso.</string>
+    <string name="usb_err_open_failed">No se pudo abrir el dispositivo USB (permiso denegado).</string>
+    <string name="usb_err_claim_failed">No se pudo reclamar la interfaz ADB. Otro servicio podría estar usando el dispositivo.</string>
+    <string name="usb_err_no_bulk_endpoints">La interfaz ADB no tiene endpoints bulk IN/OUT.</string>
+    <string name="usb_diag_interface">  interfaz %1$d: clase=%2$s sub=%3$s proto=%4$s</string>
+    <string name="usb_diag_endpoint">    endpoint 0x%1$s %2$s tipo=%3$d max=%4$d</string>
+    <string name="stage_checking_server">Comprobando servidor en el Emisor…</string>
+    <string name="wifi_retrying_discover">Buscando puerto actualizado de depuración inalámbrica…</string>
     <string name="turn_screen_off">Apagar pantalla del Emisor al conectar</string>
     <string name="turn_screen_off_desc">Apaga la pantalla física del Emisor apenas comienza el espejo.</string>
     <string name="power_off_on_close">Apagar Emisor al desconectar</string>

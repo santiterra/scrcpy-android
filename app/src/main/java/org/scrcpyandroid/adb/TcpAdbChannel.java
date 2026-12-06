@@ -23,6 +23,10 @@ public final class TcpAdbChannel implements AdbChannel {
 
     public TcpAdbChannel(Socket socket) throws IOException {
         this.socket = socket;
+        try {
+            socket.setKeepAlive(true);
+            socket.setTcpNoDelay(true);
+        } catch (IOException ignored) {}
         // Keep raw InputStream unbuffered so STLS never swallows TLS ClientHello/ServerHello bytes.
         this.input = socket.getInputStream();
         this.output = new BufferedOutputStream(socket.getOutputStream(), 32 * 1024);
