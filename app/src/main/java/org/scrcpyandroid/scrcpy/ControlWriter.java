@@ -29,6 +29,8 @@ public final class ControlWriter {
     public static final int TYPE_UHID_CREATE = 12;
     public static final int TYPE_UHID_INPUT = 13;
     public static final int TYPE_UHID_DESTROY = 14;
+    public static final int TYPE_START_APP = 16;
+    public static final int TYPE_RESIZE_DISPLAY = 21;
 
     public static byte[] truncateUtf8(String text, int maxBytes) {
         if (text == null || text.isEmpty() || maxBytes <= 0) {
@@ -234,6 +236,32 @@ public final class ControlWriter {
         b.put((byte) TYPE_UHID_DESTROY);
         b.putShort((short) id);
         enqueue(b.array());
+    }
+
+    public static byte[] encodeStartApp(String name) {
+        byte[] utf8 = name != null ? name.getBytes(StandardCharsets.UTF_8) : new byte[0];
+        int len = Math.min(255, utf8.length);
+        ByteBuffer b = ByteBuffer.allocate(2 + len).order(ByteOrder.BIG_ENDIAN);
+        b.put((byte) TYPE_START_APP);
+        b.put((byte) len);
+        b.put(utf8, 0, len);
+        return b.array();
+    }
+
+    public void sendStartApp(String name) {
+        enqueue(encodeStartApp(name));
+    }
+
+    public static byte[] encodeResizeDisplay(int width, int height) {
+        ByteBuffer b = ByteBuffer.allocate(5).order(ByteOrder.BIG_ENDIAN);
+        b.put((byte) TYPE_RESIZE_DISPLAY);
+        b.putShort((short) width);
+        b.putShort((short) height);
+        return b.array();
+    }
+
+    public void sendResizeDisplay(int width, int height) {
+        enqueue(encodeResizeDisplay(width, height));
     }
 
     public void stop() {

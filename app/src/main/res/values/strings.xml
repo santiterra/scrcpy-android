@@ -309,4 +309,46 @@
     <string name="mirror_scale_stretch">Stretch</string>
     <string name="mirror_zoom">Zoom</string>
     <string name="mirror_zoom_exit">Exit zoom (%1$.1fx)</string>
+    <string name="video_codec">Video codec</string>
+    <string name="audio_codec">Audio codec</string>
+    <string name="max_fps">Max FPS</string>
+    <string name="virtual_display">Virtual display (Host aspect ratio)</string>
+    <string name="virtual_display_desc">Creates a virtual screen on the Sender matching the Host screen aspect ratio.</string>
+    <string name="mirror_launch_app">Launch app</string>
+    <string name="launch_app_title">Launch app on Sender</string>
+    <string name="launch_app_search_hint">Search apps…</string>
+    <string name="launch_app_loading">Loading Sender apps…</string>
+    <string name="launch_app_empty">No launchable apps found.</string>
+    <string-array name="video_codec_labels">
+        <item>H.264 (default)</item>
+        <item>H.265 (HEVC)</item>
+        <item>AV1</item>
+    </string-array>
+    <string-array name="video_codec_values" translatable="false">
+        <item>h264</item>
+        <item>h265</item>
+        <item>av1</item>
+    </string-array>
+    <string-array name="audio_codec_labels">
+        <item>Opus (recommended)</item>
+        <item>AAC</item>
+        <item>Raw PCM</item>
+    </string-array>
+    <string-array name="audio_codec_values" translatable="false">
+        <item>opus</item>
+        <item>aac</item>
+        <item>raw</item>
+    </string-array>
+    <string-array name="fps_labels">
+        <item>30 FPS</item>
+        <item>60 FPS</item>
+        <item>90 FPS</item>
+        <item>120 FPS</item>
+    </string-array>
+    <string-array name="fps_values" translatable="false">
+        <item>30</item>
+        <item>60</item>
+        <item>90</item>
+        <item>120</item>
+    </string-array>
 </resources>

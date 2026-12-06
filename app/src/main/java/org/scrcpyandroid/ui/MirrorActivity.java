@@ -72,6 +72,10 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
     public static final String EXTRA_BITRATE = "bitrate";
     public static final String EXTRA_STAY_AWAKE = "stay_awake";
     public static final String EXTRA_AUDIO = "audio";
+    public static final String EXTRA_VIDEO_CODEC = "video_codec";
+    public static final String EXTRA_AUDIO_CODEC = "audio_codec";
+    public static final String EXTRA_MAX_FPS = "max_fps";
+    public static final String EXTRA_VIRTUAL_DISPLAY = "virtual_display";
     public static final String EXTRA_TCP_HOST = "tcp_host";
     public static final String EXTRA_TCP_PORT = "tcp_port";
     public static final String EXTRA_TEST_GAMEPAD = "test_gamepad";
@@ -320,6 +324,10 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         int bitrate = getIntent().getIntExtra(EXTRA_BITRATE, 8_000_000);
         boolean stayAwake = getIntent().getBooleanExtra(EXTRA_STAY_AWAKE, true);
         boolean audio = getIntent().getBooleanExtra(EXTRA_AUDIO, true);
+        String videoCodec = getIntent().getStringExtra(EXTRA_VIDEO_CODEC);
+        String audioCodec = getIntent().getStringExtra(EXTRA_AUDIO_CODEC);
+        int maxFps = getIntent().getIntExtra(EXTRA_MAX_FPS, 60);
+        boolean virtualDisplay = getIntent().getBooleanExtra(EXTRA_VIRTUAL_DISPLAY, false);
         turnScreenOff = getIntent().getBooleanExtra(EXTRA_TURN_SCREEN_OFF, false);
         powerOffOnClose = getIntent().getBooleanExtra(EXTRA_POWER_OFF_ON_CLOSE, false);
         clipboardSync = getIntent().getBooleanExtra(EXTRA_CLIPBOARD_SYNC, true);
@@ -329,6 +337,18 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         options.audio = audio;
         options.powerOffOnClose = powerOffOnClose;
         options.clipboardAutosync = clipboardSync;
+        if (videoCodec != null && !videoCodec.isEmpty()) {
+            options.videoCodec = videoCodec;
+        }
+        if (audioCodec != null && !audioCodec.isEmpty()) {
+            options.audioCodec = audioCodec;
+        }
+        options.maxFps = Math.max(15, Math.min(240, maxFps));
+        if (virtualDisplay) {
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            options.newDisplay = org.scrcpyandroid.scrcpy.VirtualDisplaySpec.computeSpec(
+                    dm.widthPixels, dm.heightPixels, dm.densityDpi, maxSize);
+        }
 
         rootView = findViewById(R.id.root);
         menuButton = findViewById(R.id.button_menu);
@@ -523,6 +543,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         findViewById(R.id.button_vol_up).setOnClickListener(v -> tapKey(KEYCODE_VOLUME_UP_ANDROID));
         findViewById(R.id.button_power).setOnClickListener(v -> tapKey(KEYCODE_POWER_ANDROID));
         findViewById(R.id.button_notifications).setOnClickListener(v -> withControls(ControlWriter::sendExpandNotificationPanel));
+        findViewById(R.id.button_launch_app).setOnClickListener(v -> showAppLauncherDialog());
         findViewById(R.id.button_exit).setOnClickListener(v -> finish());
 
         buttonScreenPower.setOnClickListener(v -> {
@@ -847,6 +868,112 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
             activeDialog.dismiss();
         }
         activeDialog = null;
+    }
+
+    private void showAppLauncherDialog() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        ScrcpySession current = session;
+        if (current == null || current.getControls() == null) {
+            Toast.makeText(this, R.string.mirror_connecting, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        setToolbarVisible(false);
+        dismissActiveDialog();
+
+        float density = getResources().getDisplayMetrics().density;
+        int pad = Math.round(16 * density);
+        android.widget.LinearLayout container = new android.widget.LinearLayout(this);
+        container.setOrientation(android.widget.LinearLayout.VERTICAL);
+        container.setPadding(pad, pad / 2, pad, pad / 2);
+
+        EditText search = new EditText(this);
+        search.setHint(R.string.launch_app_search_hint);
+        search.setInputType(InputType.TYPE_CLASS_TEXT);
+        search.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        container.addView(search);
+
+        TextView statusView = new TextView(this);
+        statusView.setText(R.string.launch_app_loading);
+        statusView.setPadding(0, pad / 2, 0, pad / 2);
+        container.addView(statusView);
+
+        android.widget.ListView listView = new android.widget.ListView(this);
+        listView.setVisibility(View.GONE);
+        container.addView(listView, new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                Math.round(320 * density)));
+
+        final java.util.List<ScrcpySession.RemoteApp> allApps = new java.util.ArrayList<>();
+        final java.util.List<ScrcpySession.RemoteApp> filteredApps = new java.util.ArrayList<>();
+        android.widget.ArrayAdapter<ScrcpySession.RemoteApp> adapter = new android.widget.ArrayAdapter<>(
+                this, android.R.layout.simple_list_item_1, filteredApps);
+        listView.setAdapter(adapter);
+
+        Runnable applyFilter = () -> {
+            String query = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            filteredApps.clear();
+            for (ScrcpySession.RemoteApp app : allApps) {
+                if (query.isEmpty()
+                        || app.name.toLowerCase(java.util.Locale.ROOT).contains(query)
+                        || app.packageName.toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                    filteredApps.add(app);
+                }
+            }
+            adapter.notifyDataSetChanged();
+            if (filteredApps.isEmpty()) {
+                statusView.setText(R.string.launch_app_empty);
+                statusView.setVisibility(View.VISIBLE);
+                listView.setVisibility(View.GONE);
+            } else {
+                statusView.setVisibility(View.GONE);
+                listView.setVisibility(View.VISIBLE);
+            }
+        };
+
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                if (!allApps.isEmpty()) {
+                    applyFilter.run();
+                }
+            }
+        });
+
+        activeDialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.launch_app_title)
+                .setView(container)
+                .setNegativeButton(R.string.cancel, null)
+                .create();
+        activeDialog.setOnDismissListener(dialog -> {
+            if (activeDialog == dialog) {
+                activeDialog = null;
+            }
+        });
+        listView.setOnItemClickListener((parent, view, position, id) -> {
+            if (position >= 0 && position < filteredApps.size()) {
+                ScrcpySession.RemoteApp chosen = filteredApps.get(position);
+                ScrcpySession active = session;
+                if (active != null) {
+                    active.startRemoteApp(chosen.packageName);
+                }
+                dismissActiveDialog();
+            }
+        });
+        activeDialog.show();
+
+        final androidx.appcompat.app.AlertDialog dialogRef = activeDialog;
+        current.listRemoteApps(apps -> {
+            if (isFinishing() || isDestroyed() || activeDialog != dialogRef) {
+                return;
+            }
+            allApps.clear();
+            allApps.addAll(apps);
+            allApps.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
+            applyFilter.run();
+        });
     }
 
     private void withControls(ControlAction action) {
@@ -1230,6 +1357,7 @@ public class MirrorActivity extends AppCompatActivity implements SurfaceHolder.C
         });
         activeDialog.show();
     }
+
 
     private void stopSession() {
         stopSession(false);

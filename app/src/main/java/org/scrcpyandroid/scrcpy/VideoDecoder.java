@@ -30,6 +30,7 @@ public final class VideoDecoder {
     }
 
     private final Surface surface;
+    private final String videoCodec;
     private final Listener listener;
     private final BlockingQueue<Frame> queue = new ArrayBlockingQueue<>(2);
     private final MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
@@ -47,10 +48,49 @@ public final class VideoDecoder {
     private int framesOut;
 
     public VideoDecoder(Surface surface, Listener listener) {
+        this(surface, "h264", listener);
+    }
+
+    public VideoDecoder(Surface surface, String videoCodec, Listener listener) {
         this.surface = surface;
+        this.videoCodec = videoCodec != null ? videoCodec : "h264";
         this.listener = listener;
         this.thread = new Thread(this::decodeLoop, "scrcpy-decoder");
         this.thread.setDaemon(true);
+    }
+
+    public static final String MIME_VIDEO_AV1 = "video/av01";
+
+    public static String mimeTypeFor(String scrcpyCodec) {
+        if ("h265".equalsIgnoreCase(scrcpyCodec) || "hevc".equalsIgnoreCase(scrcpyCodec)) {
+            return MediaFormat.MIMETYPE_VIDEO_HEVC;
+        }
+        if ("av1".equalsIgnoreCase(scrcpyCodec)) {
+            return MIME_VIDEO_AV1;
+        }
+        return MediaFormat.MIMETYPE_VIDEO_AVC;
+    }
+
+    public static boolean isCodecSupported(String scrcpyCodec) {
+        if (scrcpyCodec == null) {
+            return false;
+        }
+        String mime;
+        if ("h264".equalsIgnoreCase(scrcpyCodec)) {
+            mime = MediaFormat.MIMETYPE_VIDEO_AVC;
+        } else if ("h265".equalsIgnoreCase(scrcpyCodec) || "hevc".equalsIgnoreCase(scrcpyCodec)) {
+            mime = MediaFormat.MIMETYPE_VIDEO_HEVC;
+        } else if ("av1".equalsIgnoreCase(scrcpyCodec)) {
+            mime = MIME_VIDEO_AV1;
+        } else {
+            return false;
+        }
+        try {
+            android.media.MediaCodecList list = new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
+            return list.findDecoderForFormat(MediaFormat.createVideoFormat(mime, 1280, 720)) != null;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     public long getFramesRendered() {
@@ -145,21 +185,26 @@ public final class VideoDecoder {
             throw new IllegalStateException("Unknown video size");
         }
 
-        List<byte[]> nalUnits = splitAnnexB(config);
-        byte[] sps = firstNalOfType(nalUnits, 7);
-        byte[] pps = firstNalOfType(nalUnits, 8);
-        MediaFormat format = buildFormat(width, height, sps, pps, config, true);
+        String mime = mimeTypeFor(videoCodec);
+        byte[] sps = null;
+        byte[] pps = null;
+        if (MediaFormat.MIMETYPE_VIDEO_AVC.equals(mime)) {
+            List<byte[]> nalUnits = splitAnnexB(config);
+            sps = firstNalOfType(nalUnits, 7);
+            pps = firstNalOfType(nalUnits, 8);
+        }
+        MediaFormat format = buildFormat(mime, width, height, sps, pps, config, true);
 
         MediaCodec created = null;
         try {
-            created = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+            created = MediaCodec.createDecoderByType(mime);
             try {
                 created.configure(format, surface, null, 0);
             } catch (RuntimeException firstError) {
                 // Retry with a clean MediaFormat without optional low-latency / operating-rate hints.
                 created.release();
-                created = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
-                created.configure(buildFormat(width, height, sps, pps, config, false), surface, null, 0);
+                created = MediaCodec.createDecoderByType(mime);
+                created.configure(buildFormat(mime, width, height, sps, pps, config, false), surface, null, 0);
             }
             created.start();
             codec = created;
@@ -170,13 +215,13 @@ public final class VideoDecoder {
                 } catch (RuntimeException ignored) {
                 }
             }
-            throw new IllegalStateException("No se pudo iniciar el decodificador H.264: " + e.getMessage(), e);
+            throw new IllegalStateException("Failed to start " + videoCodec + " decoder: " + e.getMessage(), e);
         }
     }
 
-    private static MediaFormat buildFormat(int width, int height, byte[] sps, byte[] pps,
+    private static MediaFormat buildFormat(String mime, int width, int height, byte[] sps, byte[] pps,
                                            byte[] config, boolean lowLatencyHints) {
-        MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
+        MediaFormat format = MediaFormat.createVideoFormat(mime, width, height);
         format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, Math.max(2 * 1024 * 1024, width * height));
         if (lowLatencyHints) {
             format.setInteger(MediaFormat.KEY_PRIORITY, 0);
@@ -191,8 +236,8 @@ public final class VideoDecoder {
         if (pps != null) {
             format.setByteBuffer("csd-1", ByteBuffer.wrap(pps));
         }
-        if (sps == null && pps == null) {
-            // Last resort: some decoders accept the whole config as extradata.
+        if (sps == null && pps == null && config != null && config.length > 0) {
+            // HEVC (VPS+SPS+PPS), AV1 config, or H.264 fallback extradata.
             format.setByteBuffer("csd-0", ByteBuffer.wrap(config));
         }
         return format;
